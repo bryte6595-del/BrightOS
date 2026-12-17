@@ -24,6 +24,7 @@ _start:
     and esp, 0xFFFFFFF0
     sub esp, 8                 ; Keep the pre-call stack 16-byte aligned.
     xor ebp, ebp
+    cld                        ; C code expects the direction flag to be clear.
 
     ; Multiboot v1: EAX = bootloader magic, EBX = info structure address.
     push ebx
