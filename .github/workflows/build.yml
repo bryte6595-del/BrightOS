@@ -1,0 +1,43 @@
+name: BrightOS build and boot checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and emulator tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-multilib nasm binutils \
+            grub-pc-bin grub-common xorriso qemu-system-x86
+
+      - name: Check toolchain
+        run: make tools
+
+      - name: Build kernel, validate ELF and Multiboot header, create ISO
+        run: make clean check
+
+      - name: Upload bootable ISO and QEMU log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brightos-early-boot
+          path: |
+            build/brightos.iso
+            build/qemu-smoke.log
+          if-no-files-found: warn
+          retention-days: 14

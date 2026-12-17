@@ -1,0 +1,70 @@
+SHELL := /bin/bash
+
+CC = gcc
+LD = ld
+NASM = nasm
+GRUB_FILE = grub-file
+GRUB_MKRESCUE = grub-mkrescue
+
+BUILD := build
+ISO_ROOT := $(BUILD)/iso
+KERNEL := $(BUILD)/brightos.elf
+ISO := $(BUILD)/brightos.iso
+
+CFLAGS := -m32 -march=i386 -std=gnu11 -O2 -g \
+          -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
+          -fno-builtin -fno-asynchronous-unwind-tables \
+          -mno-mmx -mno-sse -mno-sse2 \
+          -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
+LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
+
+.PHONY: all tools kernel verify iso check run clean
+
+all: iso
+
+tools:
+	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue xorriso readelf; do \
+		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing required tool: $$tool" >&2; exit 1; }; \
+	done
+	@echo "Toolchain check passed."
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/boot.o: src/boot.asm | $(BUILD)
+	$(NASM) -f elf32 -Wall -Werror $< -o $@
+
+$(BUILD)/kernel.o: src/kernel.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o
+	@echo "Linked $(KERNEL)"
+
+kernel: tools $(KERNEL)
+
+verify: $(KERNEL)
+	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
+	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
+	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
+	@echo "Kernel format and Multiboot checks passed."
+
+$(ISO): verify grub/grub.cfg
+	rm -rf $(ISO_ROOT)
+	mkdir -p $(ISO_ROOT)/boot/grub
+	cp $(KERNEL) $(ISO_ROOT)/boot/brightos.elf
+	cp grub/grub.cfg $(ISO_ROOT)/boot/grub/grub.cfg
+	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_ROOT)
+	@test -s $(ISO) || { echo "ERROR: ISO was not created or is empty." >&2; exit 1; }
+	@echo "Created $(ISO)"
+
+iso: tools $(ISO)
+
+check: iso
+	@bash scripts/smoke-test.sh $(ISO)
+
+run: iso
+	qemu-system-i386 -machine pc -m 128M -cdrom $(ISO)
+
+clean:
+	rm -rf $(BUILD)

@@ -1,0 +1,40 @@
+; BrightOS first-stage entry point.
+; GRUB loads this ELF through the Multiboot v1 protocol.
+
+BITS 32
+
+MAGIC    equ 0x1BADB002
+FLAGS    equ 0x00000003
+CHECKSUM equ -(MAGIC + FLAGS)
+
+section .multiboot
+align 4
+    dd MAGIC
+    dd FLAGS
+    dd CHECKSUM
+
+section .text
+align 16
+global _start
+extern kernel_main
+
+_start:
+    cli
+    mov esp, stack_top
+    xor ebp, ebp
+
+    ; Multiboot v1: EAX = bootloader magic, EBX = info structure address.
+    push ebx
+    push eax
+    call kernel_main
+
+.halt:
+    cli
+    hlt
+    jmp .halt
+
+section .bss
+align 16
+stack_bottom:
+    resb 16384
+stack_top:
