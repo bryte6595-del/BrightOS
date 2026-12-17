@@ -85,6 +85,8 @@ static void vga_write_at(u32 row, u32 column, const char *message, u8 color)
     }
 }
 
+static void halt_forever(void) __attribute__((noreturn));
+
 static void halt_forever(void)
 {
     for (;;) {
