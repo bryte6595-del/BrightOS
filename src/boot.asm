@@ -21,6 +21,8 @@ extern kernel_main
 _start:
     cli
     mov esp, stack_top
+    and esp, 0xFFFFFFF0
+    sub esp, 8                 ; Keep the pre-call stack 16-byte aligned.
     xor ebp, ebp
 
     ; Multiboot v1: EAX = bootloader magic, EBX = info structure address.
