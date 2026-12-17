@@ -15,4 +15,4 @@ The first milestone is a minimal bootable kernel that identifies itself as Brigh
 
 ## Status
 
-Early development. No bootable ISO has been produced yet.
+Early development. The first 32-bit legacy-BIOS kernel prototype now builds into a bootable ISO and passes the automated QEMU serial-console smoke test. This is not yet a complete operating system and has not been tested on the Dell Latitude E6510 hardware.
