@@ -32,7 +32,7 @@ $(BUILD):
 	mkdir -p $(BUILD)
 
 $(BUILD)/boot.o: src/boot.asm | $(BUILD)
-	$(NASM) -f elf32 -Wall -Werror $< -o $@
+	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
 $(BUILD)/kernel.o: src/kernel.c | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
