@@ -23,7 +23,7 @@ LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 all: iso
 
 tools:
-	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue xorriso readelf; do \
+	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf; do \
 		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	@echo "Toolchain check passed."
