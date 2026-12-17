@@ -23,7 +23,7 @@ LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 all: iso
 
 tools:
-	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf; do \
+	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf nm; do \
 		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	@echo "Toolchain check passed."
@@ -47,6 +47,7 @@ verify: $(KERNEL)
 	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
+	@test -z "$(nm -u $(KERNEL))" || { echo "ERROR: kernel contains unresolved symbols." >&2; nm -u $(KERNEL); exit 1; }
 	@echo "Kernel format and Multiboot checks passed."
 
 $(ISO): verify grub/grub.cfg
