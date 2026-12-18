@@ -492,6 +492,9 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
     }
 
     cluster_bytes = sectors_per_cluster * FAT16_SECTOR_SIZE;
+    if (size > FAT16_WRITE_MAX_CLUSTERS * cluster_bytes) {
+        return 0;
+    }
     required_clusters = size == 0u ? 0u :
                         (size + cluster_bytes - 1u) / cluster_bytes;
     if (required_clusters > FAT16_WRITE_MAX_CLUSTERS) {
