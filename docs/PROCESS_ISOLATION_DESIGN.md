@@ -1,8 +1,6 @@
 # Process isolation design
 
-Status: address-space foundation implemented; Ring 3 processes are not yet enabled.
-This document distinguishes implemented paging isolation from the remaining
-privilege-transition and process-runtime work.
+Status: address-space isolation and a QEMU-tested Ring 3 syscall smoke task are implemented. A general process loader/runtime and production-grade resource lifecycle remain future work.
 
 ## Current memory model
 
@@ -17,13 +15,7 @@ made user-accessible later, but almost all current PTEs remain supervisor-only.
 The paging API now rejects user mappings below 0xC0000000. The lower 3 GiB
 therefore remains reserved for the kernel, its identity map, and direct access
 to physical memory. The upper 1 GiB is reserved for future process mappings.
-The page-space self-test creates two independent directories, maps a page in
-one, confirms that the other retains its supervisor identity mapping, activates
-the first directory, verifies memory access through its user mapping, and then
-returns to the kernel directory. This verifies page-table separation in CPL0.
-It does not yet test access from Ring 3, process scheduling, or syscall pointer
-validation. Mapped data frames remain caller-owned; address-space teardown frees
-its private page tables and page-directory frame.
+The page-space self-test creates two independent directories and verifies that a user mapping in one does not become user-accessible in the other. A separate QEMU smoke task enters CPL3, tests a rejected supervisor-only buffer, writes a valid user buffer through INT 0x80, and exits back to the kernel task. TSS esp0 follows the scheduled task's kernel stack. Mapped data frames remain caller-owned; address-space teardown frees private page tables and the page-directory frame.
 
 ## Intended virtual layout
 
@@ -38,32 +30,24 @@ The kernel must not assume that a physical address above the supported direct-ma
 limit can be dereferenced as a pointer. Such memory must be accessed through a
 temporary mapping or a later dedicated physical-memory window.
 
-## Address-space implementation requirements
+## Remaining address-space and process requirements
 
-1. Keep a kernel page-directory template containing only supervisor mappings.
-2. Create a page directory per process. Share supervisor kernel page tables and
-   allocate private user page tables only for the upper user range.
-3. Never share a user PTE between processes unless the mapping is explicitly
+1. Never share a user PTE between processes unless the mapping is explicitly
    immutable and reference-counted.
-4. Track every user frame and page-table frame owned by an address space.
-5. Destroy user mappings and return owned frames before releasing page tables.
-6. Validate all virtual ranges for overflow, alignment, user-range membership,
-   and permission combinations.
-7. Update CR3 only while interrupts are controlled and the destination address
-   space is fully constructed.
-8. Set TSS esp0 to the selected process's kernel-stack top before returning to
-   user mode.
-9. Build a ring-transition frame with user CS/SS selectors and a sanitized
-   EFLAGS value. Never let a user process choose IOPL, IF policy, or privileged
-   control flags.
-10. Validate syscall pointers page by page. Copy user strings and buffers into
-    kernel-owned memory before using them; never trust a user pointer merely
-    because it is numerically below 4 GiB.
-11. A fault in user mode must terminate the offending process, not panic the
-    whole kernel. A fault while executing kernel code remains a kernel fault.
-12. Add tests for cross-process isolation, unmapped pages, read-only writes,
-    kernel-page access, invalid syscall pointers, stack guard pages, process
-    exit cleanup, and repeated create/destroy cycles.
+2. Add explicit ownership/reference tracking for user data frames, page tables,
+   and executable images. The current API leaves mapped data frames caller-owned.
+3. Add a process object and lifecycle API that automatically releases all user
+   mappings, stacks, and address-space resources on exit.
+4. Add user stack guard pages and validate all mapping ranges for overflow,
+   alignment, and permission combinations.
+5. Keep CR3 changes and process-table updates atomic with respect to scheduling.
+6. Expand the syscall ABI with bounded argument validation, safe copy-in/copy-out,
+   and tests for cross-page buffers and malicious lengths.
+7. Add tests for read-only writes, stack guard faults, repeated create/destroy
+   cycles, multiple simultaneous user tasks, and user fault recovery.
+8. Build a native BrightOS executable loader. Do not run arbitrary native code
+   until image bounds, relocation rules, entry points, and memory permissions
+   are validated.
 
 ## ABI and loader policy
 
