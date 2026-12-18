@@ -98,7 +98,11 @@ void gdt_set_kernel_stack(u32 stack_top)
 
 int gdt_self_test(void)
 {
-    return gdt_ptr.limit == (u16)(sizeof(gdt) - 1u) &&
+    u16 task_register;
+    __asm__ volatile ("str %0" : "=r"(task_register));
+
+    return task_register == GDT_TSS_SELECTOR &&
+           gdt_ptr.limit == (u16)(sizeof(gdt) - 1u) &&
            gdt[1].access == 0x9Au &&
            gdt[2].access == 0x92u &&
            gdt[3].access == 0xFAu &&
