@@ -16,7 +16,7 @@ Ring 3 execution is intentionally blocked until the paging subsystem uses 4 KiB 
 
 The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions.
 
-The paging bootstrap checks CPUID support for PSE, builds a 4 KiB-aligned page directory with 1024 4 MiB identity mappings, enables CR4.PSE and CR0.PG, and tests reading/writing a physical frame through its identity-mapped virtual address. This is translation, not isolation. All mapped pages are supervisor-only 4 MiB pages with broad read/write access.
+The paging bootstrap builds 1024 page tables containing 1,048,576 4 KiB identity PTEs. PDEs permit per-PTE user permissions, but every default PTE is supervisor-only. Page zero is unmapped. Kernel text and rodata are marked read-only, and CR0.WP makes that protection apply to supervisor writes. The API supports page query, map, and unmap operations with per-page writable/user flags. The self-test checks kernel text/data permissions, physical identity translation, mapping/unmapping, and a user-marked PTE without entering Ring 3. This is not yet a per-process address-space implementation.
 
 ## Kernel heap
 
@@ -86,7 +86,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 
 - Ring 3 execution and process isolation are not enabled yet; the 4 MiB identity map is not suitable for safely running untrusted user code.
 - BRX runs in a kernel interpreter, not a user-mode sandbox.
-- No 4 KiB page tables, per-process virtual address spaces, user-mode memory protection, or page-backed heap.
+- No per-process virtual address spaces, actual Ring 3 execution, validated user buffers, or page-backed heap.
 - ATA supports only the primary-master LBA28 PIO interface and reads only.
 - FAT16 support is root-directory-only, read-only and 8.3-only.
 - No network stack or graphics driver beyond VGA text output.
