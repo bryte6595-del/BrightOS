@@ -15,7 +15,7 @@ made user-accessible later, but almost all current PTEs remain supervisor-only.
 The paging API now rejects user mappings below 0xC0000000. The lower 3 GiB
 therefore remains reserved for the kernel, its identity map, and direct access
 to physical memory. The upper 1 GiB is reserved for future process mappings.
-The page-space self-test creates two independent directories and verifies that a user mapping in one does not become user-accessible in the other. A separate QEMU smoke task enters CPL3, tests a rejected supervisor-only buffer, writes a valid user buffer through INT 0x80, and exits back to the kernel task. TSS esp0 follows the scheduled task's kernel stack. Mapped data frames remain caller-owned; address-space teardown frees private page tables and the page-directory frame.
+The page-space self-test creates two independent directories and verifies that a user mapping in one does not become user-accessible in the other. A separate QEMU smoke task enters CPL3, tests a rejected supervisor-only buffer, writes a valid user buffer through INT 0x80, and exits back to the kernel task. TSS esp0 follows the scheduled task's kernel stack. User tasks retain their address space from publication until exit or fault; destruction is rejected while any task holds a reference or while the space is active. Mapped data frames remain caller-owned; address-space teardown frees private page tables and the page-directory frame.
 
 ## Intended virtual layout
 
@@ -37,7 +37,8 @@ temporary mapping or a later dedicated physical-memory window.
 2. Add explicit ownership/reference tracking for user data frames, page tables,
    and executable images. The current API leaves mapped data frames caller-owned.
 3. Add a process object and lifecycle API that automatically releases all user
-   mappings, stacks, and address-space resources on exit.
+   data mappings, stacks, and address-space resources on exit. Address-space
+   references now prevent premature destruction while a task is queued or running.
 4. Add user stack guard pages and validate all mapping ranges for overflow,
    alignment, and permission combinations.
 5. Keep CR3 changes and process-table updates atomic with respect to scheduling.
