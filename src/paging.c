@@ -28,6 +28,18 @@ static u32 page_directory[PAGE_DIRECTORY_ENTRIES]
 static u32 page_tables[PAGE_DIRECTORY_ENTRIES][PAGE_TABLE_ENTRIES]
     __attribute__((aligned(4096)));
 
+#define PAGING_SPACE_MAX 4u
+#define USER_DIRECTORY_FIRST (USER_VIRTUAL_BASE >> 22)
+
+struct paging_space {
+    u32 directory_frame;
+    u32 private_tables[PAGE_DIRECTORY_ENTRIES - USER_DIRECTORY_FIRST];
+    u32 used;
+};
+
+static struct paging_space spaces[PAGING_SPACE_MAX];
+static u32 active_space = 0xFFFFFFFFu;
+
 extern u8 __kernel_start;
 extern u8 __kernel_readonly_end;
 
@@ -91,6 +103,215 @@ int paging_is_enabled(void)
     u32 cr0;
     __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
     return (cr0 & CR0_PAGING_BIT) != 0u;
+}
+
+static void copy_page_table(u32 *destination, const u32 *source)
+{
+    u32 index;
+    for (index = 0u; index < PAGE_TABLE_ENTRIES; ++index) {
+        destination[index] = source[index];
+    }
+}
+
+int paging_space_create(void)
+{
+    u32 slot;
+    u32 index;
+
+    if (!paging_is_enabled() || active_space != 0xFFFFFFFFu) {
+        return -1;
+    }
+
+    for (slot = 0u; slot < PAGING_SPACE_MAX; ++slot) {
+        if (spaces[slot].used == 0u) {
+            u32 frame = pmm_alloc_frame();
+            u32 *directory;
+            if (frame == 0u) {
+                return -1;
+            }
+
+            directory = (u32 *)frame;
+            for (index = 0u; index < PAGE_DIRECTORY_ENTRIES; ++index) {
+                directory[index] = page_directory[index];
+            }
+            spaces[slot].directory_frame = frame;
+            for (index = 0u;
+                 index < PAGE_DIRECTORY_ENTRIES - USER_DIRECTORY_FIRST;
+                 ++index) {
+                spaces[slot].private_tables[index] = 0u;
+            }
+            spaces[slot].used = 1u;
+            return (int)slot;
+        }
+    }
+
+    return -1;
+}
+
+int paging_space_destroy(int space_id)
+{
+    u32 index;
+    struct paging_space *space;
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        active_space == (u32)space_id || spaces[(u32)space_id].used == 0u) {
+        return 0;
+    }
+
+    space = &spaces[(u32)space_id];
+    for (index = 0u;
+         index < PAGE_DIRECTORY_ENTRIES - USER_DIRECTORY_FIRST;
+         ++index) {
+        if (space->private_tables[index] != 0u) {
+            if (!pmm_free_frame(space->private_tables[index])) {
+                return 0;
+            }
+            space->private_tables[index] = 0u;
+        }
+    }
+
+    if (!pmm_free_frame(space->directory_frame)) {
+        return 0;
+    }
+    space->directory_frame = 0u;
+    space->used = 0u;
+    return 1;
+}
+
+int paging_space_activate(int space_id)
+{
+    u32 cr3;
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u) {
+        return 0;
+    }
+
+    cr3 = spaces[(u32)space_id].directory_frame;
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(cr3) : "memory");
+    active_space = (u32)space_id;
+    return 1;
+}
+
+void paging_space_activate_kernel(void)
+{
+    u32 cr3 = (u32)&page_directory[0];
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(cr3) : "memory");
+    active_space = 0xFFFFFFFFu;
+}
+
+int paging_space_map_page(int space_id, u32 virtual_address,
+                          u32 physical_address, u32 flags)
+{
+    struct paging_space *space;
+    u32 *directory;
+    u32 directory_index;
+    u32 table_slot;
+    u32 table_frame;
+    u32 *table;
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u ||
+        virtual_address < USER_VIRTUAL_BASE ||
+        (virtual_address & (PAGE_SIZE - 1u)) != 0u ||
+        (physical_address & (PAGE_SIZE - 1u)) != 0u ||
+        (flags & PAGE_USER) == 0u) {
+        return 0;
+    }
+
+    space = &spaces[(u32)space_id];
+    directory = (u32 *)space->directory_frame;
+    directory_index = virtual_address >> 22;
+    table_slot = directory_index - USER_DIRECTORY_FIRST;
+    table_frame = space->private_tables[table_slot];
+
+    if (table_frame == 0u) {
+        u32 source_frame = directory[directory_index] & PAGE_MASK;
+        table_frame = pmm_alloc_frame();
+        if (table_frame == 0u) {
+            return 0;
+        }
+        table = (u32 *)table_frame;
+        copy_page_table(table, (const u32 *)source_frame);
+        space->private_tables[table_slot] = table_frame;
+        directory[directory_index] = table_frame |
+                                     PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER;
+    }
+
+    table = (u32 *)table_frame;
+    table[(virtual_address >> 12) & 0x3FFu] =
+        (physical_address & PAGE_MASK) | PAGE_PRESENT |
+        (flags & (PAGE_WRITABLE | PAGE_USER));
+
+    if (active_space == (u32)space_id) {
+        invalidate_page(virtual_address);
+    }
+    return 1;
+}
+
+int paging_space_unmap_page(int space_id, u32 virtual_address)
+{
+    struct paging_space *space;
+    u32 directory_index;
+    u32 table_slot;
+    u32 table_frame;
+    u32 *table;
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u ||
+        virtual_address < USER_VIRTUAL_BASE ||
+        (virtual_address & (PAGE_SIZE - 1u)) != 0u) {
+        return 0;
+    }
+
+    space = &spaces[(u32)space_id];
+    directory_index = virtual_address >> 22;
+    table_slot = directory_index - USER_DIRECTORY_FIRST;
+    table_frame = space->private_tables[table_slot];
+    if (table_frame == 0u) {
+        return 0;
+    }
+
+    table = (u32 *)table_frame;
+    table[(virtual_address >> 12) & 0x3FFu] = 0u;
+    if (active_space == (u32)space_id) {
+        invalidate_page(virtual_address);
+    }
+    return 1;
+}
+
+int paging_space_query(int space_id, u32 virtual_address,
+                       u32 *physical_address, u32 *flags)
+{
+    u32 *directory;
+    u32 directory_index;
+    u32 table_frame;
+    u32 entry;
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u) {
+        return 0;
+    }
+
+    directory = (u32 *)spaces[(u32)space_id].directory_frame;
+    directory_index = virtual_address >> 22;
+    if ((directory[directory_index] & PAGE_PRESENT) == 0u) {
+        return 0;
+    }
+
+    table_frame = directory[directory_index] & PAGE_MASK;
+    entry = ((u32 *)table_frame)[(virtual_address >> 12) & 0x3FFu];
+    if ((entry & PAGE_PRESENT) == 0u) {
+        return 0;
+    }
+
+    if (physical_address != (u32 *)0) {
+        *physical_address = (entry & PAGE_MASK) |
+                            (virtual_address & (PAGE_SIZE - 1u));
+    }
+    if (flags != (u32 *)0) {
+        *flags = entry & 0xFFFu;
+    }
+    return 1;
 }
 
 int paging_query(u32 virtual_address, u32 *physical_address, u32 *flags)
@@ -237,6 +458,62 @@ int paging_self_test(void)
     /* Restore the original supervisor identity mapping at the probe address. */
     if (!paging_map_page(probe_virtual, probe_virtual, PAGE_WRITABLE)) {
         valid = 0;
+    }
+
+    /*
+     * Create two independent upper-half address spaces. Their supervisor
+     * identity mappings are shared, but the user page table is private.
+     */
+    {
+        int first_space = paging_space_create();
+        int second_space = paging_space_create();
+        u32 first_physical = 0u;
+        u32 first_flags = 0u;
+        u32 second_physical = 0u;
+        u32 second_flags = 0u;
+        volatile u32 *user_probe = (volatile u32 *)USER_VIRTUAL_BASE;
+
+        if (first_space < 0 || second_space < 0) {
+            valid = 0;
+        } else {
+            if (!paging_space_map_page(first_space, USER_VIRTUAL_BASE,
+                                       frame, PAGE_USER | PAGE_WRITABLE) ||
+                !paging_space_query(first_space, USER_VIRTUAL_BASE,
+                                    &first_physical, &first_flags) ||
+                first_physical != frame ||
+                (first_flags & (PAGE_PRESENT | PAGE_USER | PAGE_WRITABLE)) !=
+                    (PAGE_PRESENT | PAGE_USER | PAGE_WRITABLE)) {
+                valid = 0;
+            }
+
+            if (!paging_space_query(second_space, USER_VIRTUAL_BASE,
+                                    &second_physical, &second_flags) ||
+                second_physical != USER_VIRTUAL_BASE ||
+                (second_flags & PAGE_USER) != 0u) {
+                valid = 0;
+            }
+
+            if (!paging_space_query(first_space, (u32)&page_directory[0],
+                                    (u32 *)0, &first_flags) ||
+                (first_flags & PAGE_USER) != 0u) {
+                valid = 0;
+            }
+
+            if (!paging_space_activate(first_space)) {
+                valid = 0;
+            } else {
+                *user_probe = 0x42524947u;
+                if (*user_probe != 0x42524947u) {
+                    valid = 0;
+                }
+            }
+
+            paging_space_activate_kernel();
+            if (!paging_space_destroy(first_space) ||
+                !paging_space_destroy(second_space)) {
+                valid = 0;
+            }
+        }
     }
 
     if (!pmm_free_frame(frame)) {
