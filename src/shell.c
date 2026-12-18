@@ -4,6 +4,7 @@
 #include "serial.h"
 #include "pmm.h"
 #include "interrupts.h"
+#include "heap.h"
 
 typedef unsigned int u32;
 
@@ -53,7 +54,7 @@ static void shell_write_dec(const char *label, u32 value)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, uptime, clear\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -62,6 +63,10 @@ static void shell_execute(const char *command)
         shell_write_dec("Managed physical frames: ", pmm_total_frames());
         shell_write_dec("Free physical frames: ", pmm_free_frames());
         serial_write("BRIGHTOS_SHELL_MEM_OK\n");
+    } else if (string_equal(command, "heap")) {
+        shell_write_dec("Kernel heap capacity: ", kheap_total_bytes());
+        shell_write_dec("Kernel heap free bytes: ", kheap_free_bytes());
+        serial_write("BRIGHTOS_SHELL_HEAP_OK\n");
     } else if (string_equal(command, "uptime")) {
         shell_write_dec("Timer ticks: ", timer_ticks());
         shell_write_dec("Uptime seconds: ", timer_ticks() / 100u);

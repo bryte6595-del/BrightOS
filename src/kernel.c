@@ -9,6 +9,7 @@
 #include "console.h"
 #include "serial.h"
 #include "shell.h"
+#include "heap.h"
 
 typedef unsigned int u32;
 
@@ -63,6 +64,18 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
 
     serial_write("BRIGHTOS_PMM_OK\n");
+
+    kheap_init();
+    if (!kheap_self_test()) {
+        console_write("BOOT ERROR: kernel heap self-test failed\n");
+        serial_write("BRIGHTOS_HEAP_SELFTEST_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    serial_write_dec("KHEAP_TOTAL_BYTES=", kheap_total_bytes());
+    serial_write_dec("KHEAP_FREE_BYTES=", kheap_free_bytes());
+    serial_write("BRIGHTOS_HEAP_OK\n");
+
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");

@@ -40,7 +40,7 @@ $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h src/console.h src/serial.h src/shell.h | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
@@ -61,11 +61,14 @@ $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o
+$(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
@@ -75,7 +78,8 @@ verify: $(KERNEL)
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
 	@test -z "$$(nm -u $(KERNEL))" || { echo "ERROR: kernel contains unresolved symbols."; nm -u $(KERNEL); exit 1; }
-	@echo "Kernel format and Multiboot checks passed."
+	@readelf -lW $(KERNEL) | awk '$$1 == "LOAD" && $$7 ~ /W/ && $$7 ~ /E/ { bad=1 } END { exit bad }' || { echo "ERROR: kernel contains a writable/executable load segment." >&2; exit 1; }
+	@echo "Kernel format, symbols, and segment-permission checks passed."
 
 $(ISO): verify grub/grub.cfg
 	rm -rf $(ISO_ROOT)
