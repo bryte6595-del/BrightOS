@@ -35,7 +35,7 @@ $(BUILD)/boot.o: src/boot.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
 $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
-	$(NASM) -f elf32 -Wall -Werror $< -o $@
+	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror $< -o $@
