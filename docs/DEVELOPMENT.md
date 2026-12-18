@@ -18,7 +18,7 @@ An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, firs
 
 ## Preemptive kernel task scheduler
 
-The kernel has a round-robin scheduler with up to four kernel tasks and separate 4 KiB stacks. IRQ0 at 100 Hz saves the interrupted register frame and selects another runnable task; the ISR epilogue restores that task through IRET. `task_yield()` remains available for cooperative handoff. Task exit, dead-slot reuse, and task counters are supported. The boot-time self-test first checks cooperative handoff, then runs two CPU-bound workers that deliberately never yield and verifies both complete. A background task increments a heartbeat; the shell exposes task count/current ID/heartbeat.
+The kernel has a round-robin scheduler with up to four kernel tasks and separate 4 KiB stacks. IRQ0 at 100 Hz saves the interrupted register frame and selects another runnable task; the ISR epilogue restores that task through IRET. `task_yield()` invokes software interrupt vector 48, which uses the same saved-frame scheduler path without acknowledging a PIC IRQ. Task exit, dead-slot reuse, and task counters are supported. The boot-time self-test first checks cooperative handoff, then runs two CPU-bound workers that deliberately never yield and verifies both complete. A background task increments a heartbeat; the shell exposes task count/current ID/heartbeat.
 
 This is preemptive kernel-thread scheduling, not process scheduling. All tasks share one address space and privilege level. The fixed task table has four slots, stacks are statically allocated, and there is no user mode, process isolation, per-task address space, locking API, or priority scheduler. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
 
@@ -68,7 +68,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 ## Automated checks
 
 1. Required toolchain programs are present.
-2. NASM assembles the 32-bit entry, GDT, interrupt and task-switch stubs.
+2. NASM assembles the 32-bit entry, GDT, interrupt and software-yield stubs.
 3. GCC compiles freestanding 32-bit C with warnings treated as errors and no hosted runtime.
 4. The linker emits an ELF32 i386 kernel with no unresolved symbols and no writable/executable load segment.
 5. GRUB recognizes the Multiboot v1 header.
