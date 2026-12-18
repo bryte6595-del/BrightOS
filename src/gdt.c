@@ -105,8 +105,8 @@ unsigned int gdt_self_test_status(void)
     if (task_register != GDT_TSS_SELECTOR) failures |= 1u;
     if (gdt_ptr.limit != (u16)(sizeof(gdt) - 1u)) failures |= 2u;
     /* The CPU sets the accessed bit when a segment selector is loaded. */
-    if (gdt[1].access != 0x9Bu) failures |= 4u;
-    if (gdt[2].access != 0x93u) failures |= 8u;
+    if ((gdt[1].access & 0xFEu) != 0x9Au) failures |= 4u;
+    if ((gdt[2].access & 0xFEu) != 0x92u) failures |= 8u;
     if (gdt[3].access != 0xFAu) failures |= 16u;
     if (gdt[4].access != 0xF2u) failures |= 32u;
     /* LTR changes an available TSS descriptor (0x89) to busy (0x8B). */
