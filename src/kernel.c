@@ -17,6 +17,7 @@
 #include "tasking.h"
 #include "brx.h"
 #include "graphics.h"
+#include "pci.h"
 
 typedef unsigned int u32;
 
@@ -109,6 +110,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BRIGHTOS_PAGING_OK\n");
     serial_write("BRIGHTOS_PAGING_4K_OK\n");
     serial_write("BRIGHTOS_ADDRESS_SPACE_OK\n");
+
+    if (!pci_init() || !pci_self_test()) {
+        serial_write("BRIGHTOS_PCI_FAILED\\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_PCI_OK\\n");
 
     if (ata_init()) {
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
