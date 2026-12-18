@@ -39,10 +39,10 @@ struct multiboot_info {
     u32 apm_table;
     u32 vbe_control_info;
     u32 vbe_mode_info;
-    u16 vbe_mode;
-    u16 vbe_interface_seg;
-    u16 vbe_interface_off;
-    u16 vbe_interface_len;
+    unsigned short vbe_mode;
+    unsigned short vbe_interface_seg;
+    unsigned short vbe_interface_off;
+    unsigned short vbe_interface_len;
     u32 framebuffer_addr_low;
     u32 framebuffer_addr_high;
     u32 framebuffer_pitch;
