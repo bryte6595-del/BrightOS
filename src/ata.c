@@ -22,6 +22,8 @@ typedef unsigned int u32;
 
 #define ATA_CMD_IDENTIFY 0xECu
 #define ATA_CMD_READ     0x20u
+#define ATA_CMD_WRITE    0x30u
+#define ATA_CMD_FLUSH    0xE7u
 #define ATA_STATUS_BSY   0x80u
 #define ATA_STATUS_DRQ   0x08u
 #define ATA_STATUS_ERR   0x01u
@@ -42,6 +44,11 @@ static u8 inb(u16 port)
     u8 value;
     __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
+}
+
+static void outw(u16 port, u16 value)
+{
+    __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
 }
 
 static u16 inw(u16 port)
@@ -182,4 +189,43 @@ int ata_read_sector(ata_u32 lba, ata_u8 *buffer)
     }
 
     return 1;
+}
+
+int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
+{
+    u32 index;
+
+    if (!drive_present || buffer == (const ata_u8 *)0 ||
+        lba > ATA_LBA28_MAX || lba >= drive_sectors) {
+        return 0;
+    }
+
+    if (!wait_not_busy()) {
+        return 0;
+    }
+
+    outb(ATA_DRIVE, (u8)(0xE0u | ((lba >> 24) & 0x0Fu)));
+    io_delay();
+    outb(ATA_SECTOR_CNT, 1u);
+    outb(ATA_LBA_LOW, (u8)(lba & 0xFFu));
+    outb(ATA_LBA_MID, (u8)((lba >> 8) & 0xFFu));
+    outb(ATA_LBA_HIGH, (u8)((lba >> 16) & 0xFFu));
+    outb(ATA_COMMAND, ATA_CMD_WRITE);
+
+    if (!wait_data_ready()) {
+        return 0;
+    }
+
+    for (index = 0u; index < 256u; ++index) {
+        u16 word = (u16)buffer[index * 2u] |
+                   ((u16)buffer[index * 2u + 1u] << 8);
+        outw(ATA_DATA, word);
+    }
+
+    if (!wait_not_busy()) {
+        return 0;
+    }
+
+    outb(ATA_COMMAND, ATA_CMD_FLUSH);
+    return wait_not_busy();
 }
