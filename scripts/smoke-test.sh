@@ -3,6 +3,7 @@ set -euo pipefail
 
 ISO_PATH="${1:-build/brightos.iso}"
 LOG_PATH="build/qemu-smoke.log"
+MONITOR_LOG="build/qemu-monitor.log"
 
 for tool in qemu-system-i386 timeout; do
     command -v "$tool" >/dev/null 2>&1 || {
@@ -16,18 +17,38 @@ test -s "$ISO_PATH" || {
     exit 1
 }
 
+send_text() {
+    local text="$1"
+    local index
+    for ((index = 0; index < ${#text}; ++index)); do
+        printf 'sendkey %s\n' "${text:index:1}"
+        sleep 0.12
+    done
+    printf 'sendkey ret\n'
+    sleep 0.5
+}
+
 set +e
-timeout 15s qemu-system-i386 \
-    -machine pc -m 128M -display none -serial stdio -monitor none \
-    -no-reboot -no-shutdown -cdrom "$ISO_PATH" >"$LOG_PATH" 2>&1
+{
+    sleep 2
+    send_text "help"
+    send_text "mem"
+    send_text "uptime"
+    printf 'quit\n'
+} | timeout 15s qemu-system-i386 \
+    -machine pc -m 128M -display none \
+    -serial "file:$LOG_PATH" -monitor stdio \
+    -no-reboot -no-shutdown -cdrom "$ISO_PATH" >"$MONITOR_LOG" 2>&1
 qemu_status=$?
 set -e
 
 cat "$LOG_PATH"
+cat "$MONITOR_LOG"
 
-for marker in BRIGHTOS_PMM_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK; do
+for marker in BRIGHTOS_PMM_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+              BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
-        echo "ERROR: required boot marker missing: $marker" >&2
+        echo "ERROR: required boot/shell marker missing: $marker" >&2
         exit 1
     fi
 done
@@ -42,4 +63,4 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
-echo "QEMU kernel, PMM and interrupt/timer tests passed."
+echo "QEMU kernel, PMM, timer, keyboard input and shell tests passed."

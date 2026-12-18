@@ -4,9 +4,9 @@ BrightOS is an original operating-system project targeting legacy x86 PCs.
 
 ## Current milestone
 
-The 32-bit legacy-BIOS kernel now installs its own flat GDT, parses the Multiboot physical memory map, initializes a 4 KiB physical frame allocator, installs an IDT with CPU exception handlers, remaps the PIC, starts a 100 Hz PIT timer, and queues keyboard IRQ scancodes.
+BrightOS now boots a 32-bit x86 kernel through legacy BIOS, installs its own GDT and IDT, parses the Multiboot memory map, manages 4 KiB physical frames, handles CPU exceptions, remaps the PIC, runs a 100 Hz PIT timer, receives keyboard IRQs, translates basic PS/2 keyboard input, and provides an interactive VGA text shell.
 
-GitHub Actions builds the ISO and boots it in QEMU. The serial-console smoke test requires the PMM, timer/IRQ, and kernel boot self-test markers.
+The shell currently supports `help`, `about`, `mem`, `uptime`, and `clear`. GitHub Actions builds the ISO and uses QEMU's virtual keyboard to test shell commands as well as kernel boot.
 
 ## Project principles
 
@@ -17,6 +17,6 @@ GitHub Actions builds the ISO and boots it in QEMU. The serial-console smoke tes
 
 ## Current limitations
 
-This is still an early kernel, not a complete operating system. Paging, virtual memory, a kernel heap, disk drivers, filesystems, multitasking, user mode, application loading, networking and a graphical desktop are not implemented yet. Keyboard IRQ scancodes are queued but not yet translated into characters or exposed through a shell.
+This is an early interactive kernel, not yet a general-purpose operating system. Paging, virtual memory, a kernel heap, disk drivers, filesystems, multitasking, user mode, application loading, networking, and a graphical desktop are not implemented yet.
 
 The QEMU test is not proof of compatibility with physical hardware. The Dell Latitude E6510 still requires a separate test.
