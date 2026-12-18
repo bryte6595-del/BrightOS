@@ -36,6 +36,9 @@ static u32 volume_sector_count;
 
 static u8 sector_buffer[FAT16_SECTOR_SIZE];
 
+static u16 read_u16(const u8 *bytes);
+static u32 read_u32(const u8 *bytes);
+
 static int bpb_header_valid(const u8 *sector)
 {
     u32 total = read_u16(&sector[19]) != 0u ?
