@@ -4,7 +4,7 @@
 BITS 32
 
 MAGIC    equ 0x1BADB002
-FLAGS    equ 0x00000007
+FLAGS    equ 0x00000003
 CHECKSUM equ -(MAGIC + FLAGS)
 
 section .multiboot
@@ -12,16 +12,6 @@ align 4
     dd MAGIC
     dd FLAGS
     dd CHECKSUM
-    ; Reserve the five address-field slots before the graphics request.
-    dd 0          ; header_addr (unused for ELF).
-    dd 0          ; load_addr.
-    dd 0          ; load_end_addr.
-    dd 0          ; bss_end_addr.
-    dd 0          ; entry_addr.
-    dd 0          ; mode_type: linear graphics.
-    dd 800        ; width.
-    dd 600        ; height.
-    dd 32         ; bits per pixel.
 
 section .text
 align 16
