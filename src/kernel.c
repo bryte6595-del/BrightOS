@@ -112,11 +112,11 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BRIGHTOS_ADDRESS_SPACE_OK\n");
 
     if (!pci_init() || !pci_self_test()) {
-        serial_write("BRIGHTOS_PCI_FAILED\\n");
-        serial_write("BRIGHTOS_BOOT_ERROR\\n");
+        serial_write("BRIGHTOS_PCI_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
         halt_forever();
     }
-    serial_write("BRIGHTOS_PCI_OK\\n");
+    serial_write("BRIGHTOS_PCI_OK\n");
 
     if (ata_init()) {
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
