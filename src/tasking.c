@@ -1,8 +1,8 @@
 /*
- * BrightOS cooperative kernel task scheduler.
+ * BrightOS preemptive kernel-thread scheduler.
  *
- * This is deliberately cooperative: tasks must call task_yield().
- * It is not a preemptive scheduler and does not provide user-mode isolation.
+ * IRQ0 performs time-sliced scheduling; INT 0x30 provides voluntary yield.
+ * Tasks share the kernel address space and privilege level.
  */
 
 #include "tasking.h"
@@ -161,7 +161,9 @@ void *tasking_preempt(void *frame_pointer)
     }
 
     if (next_task == TASK_MAX_COUNT) {
-        tasks[old_task].state = TASK_STATE_RUNNING;
+        if (tasks[old_task].state != TASK_STATE_DEAD) {
+            tasks[old_task].state = TASK_STATE_RUNNING;
+        }
         return frame_pointer;
     }
 
