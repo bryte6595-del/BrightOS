@@ -88,7 +88,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, run APP, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, run APP, uptime, clear, writetest\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -111,6 +111,41 @@ static void shell_execute(const char *command)
         shell_write_dec("Current task ID: ", tasking_current_id());
         shell_write_dec("Background heartbeat: ", tasking_heartbeat());
         serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
+    } else if (string_equal(command, "writetest")) {
+        u8 write_buffer[512];
+        u8 read_buffer[512];
+        u32 index;
+        int matches = 1;
+
+        /* This destructive test is restricted to the 32 MiB QEMU test disk. */
+        if (!ata_is_present() || ata_sector_count() != 65536u) {
+            shell_write("writetest is restricted to the 32 MiB QEMU test disk.\\n");
+            return;
+        }
+
+        for (index = 0u; index < 512u; ++index) {
+            write_buffer[index] = (u8)((index * 37u) ^ 0xA5u);
+        }
+
+        if (!ata_write_sector(1u, write_buffer) ||
+            !ata_read_sector(1u, read_buffer)) {
+            shell_write("ATA sector write/read test failed.\\n");
+            return;
+        }
+
+        for (index = 0u; index < 512u; ++index) {
+            if (write_buffer[index] != read_buffer[index]) {
+                matches = 0;
+                break;
+            }
+        }
+
+        if (matches) {
+            shell_write("ATA sector write/read verification passed.\\n");
+            serial_write("BRIGHTOS_ATA_WRITE_OK\\n");
+        } else {
+            shell_write("ATA sector verification mismatch.\\n");
+        }
     } else if (string_equal(command, "disk")) {
         if (ata_is_present()) {
             shell_write("Primary ATA disk detected.\n");
