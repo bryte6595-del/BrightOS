@@ -1,6 +1,6 @@
 /*
- * BrightOS read-only FAT16 filesystem.
- * Supports the FAT16 root directory and 8.3 filenames only.
+ * BrightOS FAT16 filesystem.
+ * Supports root-directory 8.3 file reads and basic new-file creation.
  */
 
 #include "fat16.h"
