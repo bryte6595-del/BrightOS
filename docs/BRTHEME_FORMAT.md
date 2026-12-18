@@ -1,8 +1,6 @@
 # BRTHEME theme format v1 proposal
 
-BRTHEME is the planned visual-theme container for the BrightOS desktop. The
-desktop compositor and theme loader do not exist yet; this document fixes a
-portable data contract before those components are built.
+BRTHEME is the planned visual-theme container for the BrightOS desktop. The host-side builder and verifier are implemented in `tools/brmeta.py`. The desktop compositor and theme loader do not exist yet.
 
 ## Header
 
@@ -37,5 +35,15 @@ and must be bounds-checked before decoding.
 
 ## Status
 
-No GUI, compositor, font renderer, image decoder, or theme loader is implemented.
-The BRTHEME v1 contract is a design target, not a functional desktop feature.
+Host tooling:
+
+```sh
+python3 tools/brmeta.py theme-pack ROOT manifest.json output.brtheme
+python3 tools/brmeta.py theme-verify output.brtheme
+python3 tools/brmeta.py selftest
+```
+
+The host verifier checks paths, manifest values, dimensions, payload ranges,
+CRC-32, and per-asset SHA-256. It does not decode image or font data. No GUI,
+compositor, font renderer, image decoder, or kernel theme loader is implemented;
+BRTHEME is a validated asset container, not a working desktop theme system.
