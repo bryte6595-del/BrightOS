@@ -49,7 +49,12 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
 
     gdt_init();
-    serial_write("GDT: kernel code/data segments installed.\n");
+    if (!gdt_self_test()) {
+        serial_write("BRIGHTOS_GDT_TSS_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_GDT_TSS_OK\n");
 
     pmm_result = pmm_init(multiboot_info);
     if (pmm_result != PMM_OK) {
@@ -107,6 +112,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
+
+    if (!syscall_self_test()) {
+        serial_write("BRIGHTOS_SYSCALL_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_SYSCALL_OK\n");
 
     timer_wait_ticks(5u);
 
