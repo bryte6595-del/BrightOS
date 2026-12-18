@@ -1,8 +1,40 @@
 #include "syscall.h"
 #include "interrupts.h"
 #include "tasking.h"
+#include "paging.h"
+#include "console.h"
+#include "serial.h"
 
 typedef unsigned int u32;
+typedef unsigned char u8;
+
+#define USER_WRITE_MAX 128u
+#define USER_ADDRESS_MIN 0xC0000000u
+
+static int copy_user_buffer(u32 address, u32 length, char *destination)
+{
+    int space_id = tasking_current_space_id();
+    u32 index;
+
+    if (space_id < 0 || length > USER_WRITE_MAX ||
+        address < USER_ADDRESS_MIN ||
+        address > 0xFFFFFFFFu - length) {
+        return 0;
+    }
+
+    for (index = 0u; index < length; ++index) {
+        u32 flags;
+        u32 current = address + index;
+        if (!paging_space_query(space_id, current, (u32 *)0, &flags) ||
+            (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
+                (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) {
+            return 0;
+        }
+        destination[index] = ((const char *)address)[index];
+    }
+    destination[length] = '\\0';
+    return 1;
+}
 
 struct interrupt_registers {
     u32 ds;
@@ -26,6 +58,8 @@ _Static_assert(sizeof(struct interrupt_registers) == 56u,
 
 struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registers)
 {
+    static char write_buffer[USER_WRITE_MAX + 1u];
+
     if (registers == (struct interrupt_registers *)0) {
         return registers;
     }
@@ -38,6 +72,26 @@ struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registe
     case BRIGHTOS_SYS_YIELD:
         registers->eax = 0u;
         return (struct interrupt_registers *)tasking_preempt(registers);
+
+    case BRIGHTOS_SYS_EXIT:
+        if ((registers->cs & 3u) == 3u) {
+            tasking_terminate_current();
+            registers->eax = 0u;
+            return (struct interrupt_registers *)tasking_preempt(registers);
+        }
+        registers->eax = 0xFFFFFFFFu;
+        return registers;
+
+    case BRIGHTOS_SYS_WRITE:
+        if ((registers->cs & 3u) != 3u ||
+            !copy_user_buffer(registers->ebx, registers->ecx, write_buffer)) {
+            registers->eax = 0xFFFFFFFFu;
+            return registers;
+        }
+        console_write(write_buffer);
+        serial_write(write_buffer);
+        registers->eax = registers->ecx;
+        return registers;
 
     default:
         registers->eax = 0xFFFFFFFFu;
