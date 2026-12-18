@@ -65,5 +65,29 @@ int syscall_self_test(void)
         return 0;
     }
 
+    /*
+     * Exercise the real IDT -> assembly stub -> C dispatcher path from CPL0.
+     * This does not pretend to test a Ring 3 transition.
+     */
+    {
+        u32 call_number = BRIGHTOS_SYS_GET_TICKS;
+        __asm__ volatile ("int $0x80"
+                          : "+a"(call_number)
+                          :
+                          : "memory", "cc");
+        if (call_number != timer_ticks()) {
+            return 0;
+        }
+
+        call_number = 0xFFFFFFFFu;
+        __asm__ volatile ("int $0x80"
+                          : "+a"(call_number)
+                          :
+                          : "memory", "cc");
+        if (call_number != 0xFFFFFFFFu) {
+            return 0;
+        }
+    }
+
     return 1;
 }
