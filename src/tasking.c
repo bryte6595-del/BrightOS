@@ -117,7 +117,7 @@ int task_create(task_entry_t entry)
             {
                 struct task_interrupt_frame *frame =
                     (struct task_interrupt_frame *)
-                    ((top - (u32)sizeof(struct task_interrupt_frame)) & 0xFFFFFFF0u);
+                    ((u32)stack - (u32)sizeof(struct task_interrupt_frame));
                 u32 frame_address = (u32)frame;
                 frame = (struct task_interrupt_frame *)frame_address;
                 frame->ds = 0x10u;
@@ -146,11 +146,13 @@ void task_yield(void)
     u32 old_task;
     u32 offset;
     u32 next_task = TASK_MAX_COUNT;
+    u32 saved_flags;
 
     if (tasking_ready == 0u) {
         return;
     }
 
+    __asm__ volatile ("pushfl; popl %0; cli" : "=r"(saved_flags) : : "memory");
     old_task = current_task;
     if (tasks[old_task].state == TASK_STATE_RUNNING) {
         tasks[old_task].state = TASK_STATE_READY;
@@ -169,6 +171,7 @@ void task_yield(void)
         if (tasks[old_task].state == TASK_STATE_READY) {
             tasks[old_task].state = TASK_STATE_RUNNING;
         }
+        __asm__ volatile ("pushl %0; popfl" : : "r"(saved_flags) : "memory", "cc");
         return;
     }
 
@@ -176,6 +179,7 @@ void task_yield(void)
     ++tasks[old_task].switches;
     current_task = next_task;
     task_switch(&tasks[old_task].saved_esp, tasks[next_task].saved_esp);
+    __asm__ volatile ("pushl %0; popfl" : : "r"(saved_flags) : "memory", "cc");
 }
 
 
