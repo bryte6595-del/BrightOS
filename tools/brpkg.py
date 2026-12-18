@@ -24,7 +24,8 @@ def safe_package_path(value: str) -> pathlib.PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value:
         raise ValueError("package paths must be non-empty POSIX relative paths")
     path = pathlib.PurePosixPath(value)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if (path.is_absolute() or not path.parts or
+            any(part in ("", ".", "..") or ":" in part for part in path.parts)):
         raise ValueError(f"unsafe package path: {value!r}")
     if path.as_posix() != value:
         raise ValueError(f"package path is not canonical: {value!r}")
