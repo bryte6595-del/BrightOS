@@ -28,9 +28,9 @@ The fixed task table has four slots and statically allocated 4 KiB kernel stacks
 
 ## ATA and FAT16 storage
 
-The primary-master ATA driver uses LBA28 PIO reads with bounded polling waits and checks the IDENTIFY sector count. It is read-only and does not issue disk write commands.
+The primary-master ATA driver uses LBA28 PIO reads and single-sector writes with bounded polling waits, IDENTIFY capacity checks, and cache flush after writes. The QEMU smoke test writes and reads back a scratch sector in the unallocated MBR gap. The interactive `writetest` command refuses to run unless the disk reports exactly 65,536 sectors, restricting it to the synthetic 32 MiB test disk.
 
-The FAT16 reader validates the BPB and volume signature, discovers primary FAT16 partitions in an MBR (types 0x04, 0x06, and 0x0E), and also accepts a superfloppy volume. It checks the FAT16 cluster-count range and FAT capacity, lists regular files in the root directory, resolves 8.3 filenames case-insensitively, follows FAT cluster chains, and reads file contents. It remains read-only and does not support subdirectories, FAT12, FAT32, long filenames, extended/logical partitions, or partition writes.
+The FAT16 layer validates the BPB and volume signature, discovers primary FAT16 partitions in an MBR (types 0x04, 0x06, and 0x0E), and also accepts a superfloppy volume. It lists, finds, and reads root-directory files and can create new 8.3 root files by writing data clusters, updating each FAT copy, and publishing the directory entry last. It does not overwrite/delete files, create subdirectories, support FAT12/FAT32/long filenames or extended/logical partitions, or provide journaling and power-loss atomicity.
 
 ## BRX application runtime
 
@@ -87,9 +87,9 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 - The fixed four-task limit remains; arbitrary user mapping ownership and automatic resource reclamation are incomplete.
 - The initial syscall ABI is deliberately small; WRITE is limited to 128 bytes.
 - The 4 MiB static identity page-table template is memory-heavy.
-- ATA supports only the primary-master LBA28 PIO interface and reads only.
-- FAT16 support is root-directory-only, read-only and 8.3-only; only primary MBR FAT16 partitions and superfloppy volumes are recognized.
-- No network stack or graphics driver beyond VGA text output.
+- ATA supports only the primary-master LBA28 PIO interface and single-sector operations; no DMA, interrupts, or secondary channel.
+- FAT16 supports root-directory 8.3 files and basic new-file creation only; no overwrite/delete, subdirectories, FAT32, long names, journaling, or extended partitions.
+- No network stack or graphics driver beyond VGA text output. BRPKG host tooling exists, but the kernel package installer is not implemented; BRLIB/BRTHEME are specifications only.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
 - QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.
