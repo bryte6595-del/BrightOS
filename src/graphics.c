@@ -50,6 +50,7 @@ struct multiboot_info_framebuffer {
     u32 framebuffer_height;
     u8 framebuffer_bpp;
     u8 framebuffer_type;
+    u8 framebuffer_reserved[2];
     u8 red_position;
     u8 red_mask_size;
     u8 green_position;
@@ -61,6 +62,9 @@ struct multiboot_info_framebuffer {
 _Static_assert(__builtin_offsetof(struct multiboot_info_framebuffer,
                                   framebuffer_addr_low) == 88u,
                "Multiboot framebuffer fields must use v1 offsets");
+_Static_assert(__builtin_offsetof(struct multiboot_info_framebuffer,
+                                  red_position) == 112u,
+               "Multiboot RGB color fields must be naturally aligned");
 
 static volatile u32 *framebuffer;
 static u32 framebuffer_width;
