@@ -39,6 +39,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     u32 pmm_result;
 
     serial_init();
+    serial_write("BRIGHTOS_EARLY_SERIAL_OK\n");
 
     /* Validate the boot protocol before dereferencing bootloader memory. */
     if (multiboot_magic != MULTIBOOT_BOOTLOADER_MAGIC ||
