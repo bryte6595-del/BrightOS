@@ -6,7 +6,13 @@ The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRU
 
 The linker creates separate executable/read-only and writable load segments. The build rejects unresolved symbols and writable/executable ELF load segments.
 
-## Privilege-transition groundwork\n\nThe GDT now contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` points to a dedicated transition stack and can be updated when a process is scheduled. The syscall entry is vector `0x80`, exposed at DPL 3, and returns values through EAX. Current calls are `GET_TICKS` and `YIELD`; unknown calls return `0xFFFFFFFF`. The syscall dispatcher self-test invokes the handler from kernel mode. This is scaffolding, not a completed user-mode security boundary.\n\nRing 3 execution is intentionally blocked until the paging subsystem uses 4 KiB page tables with supervisor-only kernel mappings and explicitly validated user pages. The current 4 MiB identity map does not provide safe per-process memory protection.\n\n## Physical memory manager and paging
+## Privilege-transition groundwork
+
+The GDT now contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` points to a dedicated transition stack and can be updated when a process is scheduled. The syscall entry is vector `0x80`, exposed at DPL 3, and returns values through EAX. Current calls are `GET_TICKS` and `YIELD`; unknown calls return `0xFFFFFFFF`. The syscall dispatcher self-test invokes the handler from kernel mode. This is scaffolding, not a completed user-mode security boundary.
+
+Ring 3 execution is intentionally blocked until the paging subsystem uses 4 KiB page tables with supervisor-only kernel mappings and explicitly validated user pages. The current 4 MiB identity map does not provide safe per-process memory protection.
+
+## Physical memory manager and paging
 
 The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions.
 
