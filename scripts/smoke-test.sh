@@ -45,12 +45,13 @@ set +e
     send_text "mem"
     send_text "heap"
     send_text "paging"
+    send_text "tasks"
     send_text "disk"
     send_text "ls"
     send_text "cat hello"
     send_text "uptime"
     printf 'quit\n'
-} | timeout 28s qemu-system-i386 \
+} | timeout 32s qemu-system-i386 \
     -machine pc -m 128M -display none -boot order=d \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio \
@@ -60,11 +61,11 @@ set -e
 
 cat "$LOG_PATH"
 
-for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_ATA_OK BRIGHTOS_FAT16_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_ATA_OK BRIGHTOS_FAT16_OK BRIGHTOS_TASKING_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
-              BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK; do
+              BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
-        echo "ERROR: required boot/storage/shell marker missing: $marker" >&2
+        echo "ERROR: required boot/storage/scheduler/shell marker missing: $marker" >&2
         exit 1
     fi
 done
@@ -75,7 +76,7 @@ if ! grep -q "BrightOS FAT16 storage test passed." "$LOG_PATH"; then
 fi
 
 if grep -q "BRIGHTOS_.*FAILED\|BRIGHTOS_BOOT_ERROR\|BRIGHTOS_EXCEPTION" "$LOG_PATH"; then
-    echo "ERROR: kernel reported a boot, storage, interrupt, or self-test failure." >&2
+    echo "ERROR: kernel reported a boot, storage, scheduler, interrupt, or self-test failure." >&2
     exit 1
 fi
 
@@ -84,4 +85,4 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
-echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, timer, keyboard and shell tests passed."
+echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, cooperative scheduler, timer, keyboard and shell tests passed."

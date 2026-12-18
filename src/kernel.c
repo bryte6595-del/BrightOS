@@ -13,6 +13,7 @@
 #include "paging.h"
 #include "ata.h"
 #include "fat16.h"
+#include "tasking.h"
 
 typedef unsigned int u32;
 
@@ -112,6 +113,19 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         halt_forever();
     }
 
+    tasking_init();
+    if (!tasking_self_test()) {
+        serial_write("BRIGHTOS_TASKING_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    if (!tasking_start_background()) {
+        serial_write("BRIGHTOS_TASKING_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+
+    serial_write("BRIGHTOS_TASKING_OK\n");
     serial_write("BRIGHTOS_IRQ_OK\n");
     serial_write("BrightOS: interrupt and timer self-test passed.\n");
     serial_write("BRIGHTOS_BOOT_OK\n");

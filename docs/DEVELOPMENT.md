@@ -16,6 +16,12 @@ The paging bootstrap checks CPUID support for PSE, builds a 4 KiB-aligned page d
 
 An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, first-fit allocation, splitting, freeing, invalid/double-free rejection, and adjacent free-block coalescing. The boot-time self-test writes to three allocations, frees them in a non-FIFO order, checks double-free rejection, and confirms the original free-byte count is restored. It will be replaced by a page-backed heap after paging is developed further.
 
+## Cooperative task scheduler
+
+The kernel has a small round-robin cooperative scheduler with up to four kernel tasks, separate 4 KiB stacks, saved general registers and EFLAGS, task exit, dead-slot reuse, and an explicit yield function. The boot-time test runs two worker tasks to completion and verifies their independent counters. A background task increments a heartbeat; the shell yields regularly and exposes task count/current ID/heartbeat.
+
+This is not preemptive multitasking. Tasks must call `task_yield()`; a task that loops without yielding can starve the others. There is no user mode, process isolation, per-task address space, or priority scheduler.
+
 ## ATA and FAT16 storage
 
 The primary-master ATA driver uses LBA28 PIO reads with bounded polling waits and checks the IDENTIFY sector count. It is read-only and does not issue disk write commands.
@@ -33,6 +39,7 @@ The VGA text console maintains a cursor, handles newlines, backspace, tabs, and 
 - `mem`
 - `heap`
 - `paging`
+- `tasks`
 - `disk`
 - `ls`
 - `cat NAME`
@@ -54,20 +61,21 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 ## Automated checks
 
 1. Required toolchain programs are present.
-2. NASM assembles the 32-bit entry, GDT, and interrupt stubs.
+2. NASM assembles the 32-bit entry, GDT, interrupt and task-switch stubs.
 3. GCC compiles freestanding 32-bit C with warnings treated as errors and no hosted runtime.
 4. The linker emits an ELF32 i386 kernel with no unresolved symbols and no writable/executable load segment.
 5. GRUB recognizes the Multiboot v1 header.
 6. GRUB creates a non-empty bootable ISO.
 7. QEMU boots the ISO with a separate FAT16 test disk.
-8. The serial log must contain PMM, heap, paging, ATA, FAT16, timer, keyboard and shell success markers, including the contents of the test file.
+8. The serial log must contain PMM, heap, paging, ATA, FAT16, tasking, timer, keyboard and shell success markers, including the contents of the test file.
 
 ## Known limitations and next breakpoints
 
+- The scheduler is cooperative, not preemptive.
 - No 4 KiB page tables, per-process virtual address spaces, user-mode memory protection, or page-backed heap.
 - ATA supports only the primary-master LBA28 PIO interface and reads only.
 - FAT16 support is root-directory-only, read-only and 8.3-only.
-- No scheduler or process model, application loader, network stack, or graphics driver beyond VGA text output.
+- No application loader, network stack, or graphics driver beyond VGA text output.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
 - QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.

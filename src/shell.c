@@ -8,6 +8,7 @@
 #include "paging.h"
 #include "ata.h"
 #include "fat16.h"
+#include "tasking.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -86,7 +87,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, disk, ls, cat NAME, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, uptime, clear\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -104,6 +105,11 @@ static void shell_execute(const char *command)
                     "Paging: enabled, 4 MiB identity map; no process isolation yet.\n" :
                     "Paging: disabled.\n");
         serial_write("BRIGHTOS_SHELL_PAGING_OK\n");
+    } else if (string_equal(command, "tasks")) {
+        shell_write_dec("Kernel tasks: ", tasking_count());
+        shell_write_dec("Current task ID: ", tasking_current_id());
+        shell_write_dec("Background heartbeat: ", tasking_heartbeat());
+        serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
     } else if (string_equal(command, "disk")) {
         if (ata_is_present()) {
             shell_write("Primary ATA disk detected.\n");
@@ -167,6 +173,7 @@ void shell_run(void)
         int character = keyboard_getchar();
 
         if (character < 0) {
+            task_yield();
             __asm__ volatile ("hlt");
             continue;
         }
@@ -193,5 +200,7 @@ void shell_run(void)
                 serial_putc((char)character);
             }
         }
+
+        task_yield();
     }
 }
