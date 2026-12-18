@@ -31,8 +31,25 @@ static u32 first_root_sector;
 static u32 first_data_sector;
 static u32 total_sectors;
 static u32 cluster_count;
+static u32 volume_start_lba;
+static u32 volume_sector_count;
 
 static u8 sector_buffer[FAT16_SECTOR_SIZE];
+
+static int bpb_header_valid(const u8 *sector)
+{
+    u32 total = read_u16(&sector[19]) != 0u ?
+                read_u16(&sector[19]) : read_u32(&sector[32]);
+    u32 sectors_per_cluster = sector[13];
+
+    return sector[510] == 0x55u && sector[511] == 0xAAu &&
+           read_u16(&sector[11]) == FAT16_SECTOR_SIZE &&
+           sectors_per_cluster != 0u &&
+           (sectors_per_cluster & (sectors_per_cluster - 1u)) == 0u &&
+           read_u16(&sector[14]) != 0u && sector[16] != 0u &&
+           read_u16(&sector[17]) != 0u && read_u16(&sector[22]) != 0u &&
+           total != 0u;
+}
 
 static u16 read_u16(const u8 *bytes)
 {
@@ -138,8 +155,8 @@ static int read_fat_entry(u32 cluster, u16 *next_cluster)
     u32 entry_offset = byte_offset % FAT16_SECTOR_SIZE;
     u32 fat_sector = reserved_sectors + fat_sector_index;
 
-    if (fat_sector_index >= sectors_per_fat ||
-        !ata_read_sector(fat_sector, sector_buffer)) {
+    if (fat_sector_index >= sectors_per_fat || fat_sector >= total_sectors ||
+        !ata_read_sector(volume_start_lba + fat_sector, sector_buffer)) {
         return 0;
     }
 
@@ -156,12 +173,53 @@ int fat16_mount(void)
     u32 fat_entries;
 
     mounted = 0;
+    volume_start_lba = 0u;
+    volume_sector_count = ata_sector_count();
     if (!ata_is_present() || !ata_read_sector(0u, sector_buffer)) {
         return 0;
     }
 
-    if (sector_buffer[510] != 0x55u || sector_buffer[511] != 0xAAu) {
-        return 0;
+    /*
+     * Accept a FAT16 superfloppy first. Otherwise inspect the four primary
+     * MBR entries for a FAT16 partition and mount its volume boot sector.
+     */
+    if (!bpb_header_valid(sector_buffer)) {
+        u8 mbr_sector[FAT16_SECTOR_SIZE];
+        u32 index;
+        int found_partition = 0;
+
+        if (sector_buffer[510] != 0x55u || sector_buffer[511] != 0xAAu) {
+            return 0;
+        }
+        for (index = 0u; index < FAT16_SECTOR_SIZE; ++index) {
+            mbr_sector[index] = sector_buffer[index];
+        }
+
+        for (index = 0u; index < 4u; ++index) {
+            const u8 *partition = &mbr_sector[446u + index * 16u];
+            u8 type = partition[4];
+            u32 start = read_u32(&partition[8]);
+            u32 count = read_u32(&partition[12]);
+
+            if ((type != 0x04u && type != 0x06u && type != 0x0Eu) ||
+                start == 0u || count == 0u ||
+                start > ata_sector_count() ||
+                count > ata_sector_count() - start) {
+                continue;
+            }
+
+            if (ata_read_sector(start, sector_buffer) &&
+                bpb_header_valid(sector_buffer)) {
+                volume_start_lba = start;
+                volume_sector_count = count;
+                found_partition = 1;
+                break;
+            }
+        }
+
+        if (!found_partition) {
+            return 0;
+        }
     }
 
     bytes_per_sector = read_u16(&sector_buffer[11]);
@@ -192,7 +250,7 @@ int fat16_mount(void)
     first_data_sector = first_root_sector + root_dir_sectors;
 
     if (first_data_sector >= total_sectors ||
-        total_sectors > ata_sector_count()) {
+        total_sectors > volume_sector_count) {
         return 0;
     }
 
@@ -233,7 +291,8 @@ int fat16_list_root(char *output, fat16_u32 capacity)
     for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(first_root_sector + sector_index, sector_buffer)) {
+        if (!ata_read_sector(volume_start_lba + first_root_sector + sector_index,
+                              sector_buffer)) {
             return -1;
         }
 
@@ -281,7 +340,8 @@ int fat16_find_root(const char *name, fat16_file_t *file)
     for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(first_root_sector + sector_index, sector_buffer)) {
+        if (!ata_read_sector(volume_start_lba + first_root_sector + sector_index,
+                              sector_buffer)) {
             return -1;
         }
 
@@ -361,7 +421,7 @@ int fat16_read_file(const fat16_file_t *file, fat16_u8 *buffer,
             u32 index;
 
             if (lba >= total_sectors ||
-                !ata_read_sector(lba, sector_buffer)) {
+                !ata_read_sector(volume_start_lba + lba, sector_buffer)) {
                 return 0;
             }
 
