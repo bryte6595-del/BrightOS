@@ -11,6 +11,7 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 - Primary-master ATA PIO and limited FAT16 root-directory operations.
 - Framebuffer text console and VGA fallback.
 - Kernel-hosted BRX interpreter and host-side BRPKG/BRLIB/BRTHEME tools.
+- Read-only PCI configuration-space enumeration, with no device drivers bound yet.
 - QEMU regression suite for boot, memory, task isolation, storage, shell, and application smoke tests.
 
 ## Work stages
@@ -32,14 +33,14 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 
 ### 3. Storage and filesystems
 - [ ] Add a block-device abstraction and device enumeration.
-- [ ] Add PCI enumeration and identify storage controllers.
+- [x] Add read-only PCI configuration-space enumeration; storage-controller identification and driver binding remain pending.
 - [ ] Add filesystem support beyond the current FAT16 subset.
 - [ ] Add nested paths, create/read/write/rename/delete, long filenames, and metadata.
 - [ ] Add caching, error handling, and crash-consistency tests.
 - [ ] Keep destructive tests confined to disposable emulator disks.
 
 ### 4. Hardware and input
-- [ ] Add PCI bus enumeration and driver registration.
+- [x] Add PCI bus enumeration (read-only discovery only).\n- [ ] Add PCI driver registration and safe device initialization.
 - [ ] Add PS/2 mouse input and pointer events.
 - [ ] Add USB host-controller support and USB keyboard/storage drivers.
 - [ ] Add ACPI discovery, power management, and reboot/shutdown.
