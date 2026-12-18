@@ -46,11 +46,15 @@ unreferenced payload bytes are rejected.
 ```sh
 python3 tools/brpkg.py pack ROOT manifest.json output.brpkg
 python3 tools/brpkg.py verify output.brpkg
+python3 tools/brpkg.py extract output.brpkg install-root
 python3 tools/brpkg.py selftest
 ```
 
-The self-test covers deterministic packing, verification, CRC/SHA integrity,
-corruption rejection, and path-traversal rejection.
+The extractor verifies the package before writing, rejects path traversal and
+symbolic-link traversal, and refuses to overwrite existing files unless
+`--force` is supplied. The self-test covers deterministic packing,
+verification, CRC/SHA integrity, extraction, overwrite refusal, corruption
+rejection, and path-traversal rejection.
 
 ## Security and current limitations
 
