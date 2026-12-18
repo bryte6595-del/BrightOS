@@ -173,9 +173,10 @@ int task_create_user(task_u32 entry, task_u32 user_stack,
 
     if (tasking_ready == 0u ||
         !paging_space_query(address_space_id, entry, &physical, &flags) ||
-        (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
+        (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER |
+                  PAGING_FLAG_WRITABLE)) !=
             (PAGING_FLAG_PRESENT | PAGING_FLAG_USER) ||
-        user_stack == 0u ||
+        user_stack == 0u || (user_stack & 0x0Fu) != 0u ||
         !paging_space_query(address_space_id, user_stack - 1u,
                             &physical, &flags) ||
         (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER |
@@ -474,6 +475,7 @@ int tasking_self_test(void)
         u32 exits_before = user_exit_count;
         u32 faults_before = user_fault_count;
         int user_id = -1;
+        int second_user_id = -1;
         u32 index;
 
         if (space_id < 0 || code_frame == 0u || stack_frame == 0u) {
@@ -502,20 +504,34 @@ int tasking_self_test(void)
             return 0;
         }
 
-        user_id = task_create_user(USER_CODE_ADDRESS, USER_STACK_TOP, space_id);
-        if (user_id < 0) {
+        /* Executable entry pages must be user-readable and not writable. */
+        if (!paging_space_map_page(space_id, USER_CODE_ADDRESS + 4096u,
+                                   stack_frame,
+                                   PAGING_FLAG_USER | PAGING_FLAG_WRITABLE) ||
+            task_create_user(USER_CODE_ADDRESS + 4096u,
+                             USER_STACK_TOP, space_id) >= 0 ||
+            !paging_space_unmap_page(space_id, USER_CODE_ADDRESS + 4096u) ||
+            task_create_user(USER_CODE_ADDRESS, USER_STACK_TOP - 1u,
+                             space_id) >= 0) {
             (void)paging_space_destroy(space_id);
             (void)pmm_free_frame(code_frame);
             (void)pmm_free_frame(stack_frame);
             return 0;
         }
 
-        /* A queued/running user task owns a reference to its address space. */
+        user_id = task_create_user(USER_CODE_ADDRESS, USER_STACK_TOP, space_id);
+        second_user_id = task_create_user(USER_CODE_ADDRESS,
+                                          USER_STACK_TOP, space_id);
+        if (user_id < 0 || second_user_id < 0) {
+            return 0;
+        }
+
+        /* Both queued user tasks own references to this address space. */
         if (paging_space_destroy(space_id)) {
             return 0;
         }
 
-        while (user_exit_count == exits_before) {
+        while (user_exit_count < exits_before + 2u) {
             task_yield();
         }
 
@@ -523,6 +539,65 @@ int tasking_self_test(void)
             user_fault_count != faults_before ||
             tss_stack_switch_failures != 0u ||
             !paging_space_destroy(space_id) ||
+            !pmm_free_frame(code_frame) ||
+            !pmm_free_frame(stack_frame)) {
+            return 0;
+        }
+    }
+
+    /* A Ring 3 write to a read-only code page must kill only that task. */
+    {
+        static const u8 fault_code[] = {
+            0xC6u, 0x05u, 0x00u, 0x00u, 0x00u, 0xC0u, 0xAAu,
+            0xEBu, 0xFEu
+        };
+        int fault_space = paging_space_create();
+        u32 code_frame = pmm_alloc_frame();
+        u32 stack_frame = pmm_alloc_frame();
+        u32 faults_before = user_fault_count;
+        u32 exits_before = user_exit_count;
+        int fault_id;
+        u32 index;
+
+        if (fault_space < 0 || code_frame == 0u || stack_frame == 0u) {
+            if (fault_space >= 0) (void)paging_space_destroy(fault_space);
+            if (code_frame != 0u) (void)pmm_free_frame(code_frame);
+            if (stack_frame != 0u) (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        for (index = 0u; index < 4096u; ++index) {
+            ((u8 *)code_frame)[index] = 0u;
+            ((u8 *)stack_frame)[index] = 0u;
+        }
+        for (index = 0u; index < (u32)sizeof(fault_code); ++index) {
+            ((u8 *)code_frame)[index] = fault_code[index];
+        }
+
+        if (!paging_space_map_page(fault_space, USER_CODE_ADDRESS,
+                                   code_frame, PAGING_FLAG_USER) ||
+            !paging_space_map_page(fault_space, USER_STACK_ADDRESS,
+                                   stack_frame,
+                                   PAGING_FLAG_USER | PAGING_FLAG_WRITABLE)) {
+            (void)paging_space_destroy(fault_space);
+            (void)pmm_free_frame(code_frame);
+            (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        fault_id = task_create_user(USER_CODE_ADDRESS, USER_STACK_TOP,
+                                    fault_space);
+        if (fault_id < 0 || paging_space_destroy(fault_space)) {
+            return 0;
+        }
+
+        while (user_fault_count == faults_before) {
+            task_yield();
+        }
+
+        if (user_exit_count != exits_before + 1u ||
+            tasking_current_space_id() != -1 ||
+            !paging_space_destroy(fault_space) ||
             !pmm_free_frame(code_frame) ||
             !pmm_free_frame(stack_frame)) {
             return 0;
