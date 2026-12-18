@@ -272,6 +272,12 @@ int graphics_init(graphics_u32 multiboot_info_address)
     serial_write_hex("FB_HEIGHT=", info->framebuffer_height);
     serial_write_hex("FB_BPP=", info->framebuffer_bpp);
     serial_write_hex("FB_TYPE=", info->framebuffer_type);
+    serial_write_hex("FB_RED_POS=", info->red_position);
+    serial_write_hex("FB_RED_SIZE=", info->red_mask_size);
+    serial_write_hex("FB_GREEN_POS=", info->green_position);
+    serial_write_hex("FB_GREEN_SIZE=", info->green_mask_size);
+    serial_write_hex("FB_BLUE_POS=", info->blue_position);
+    serial_write_hex("FB_BLUE_SIZE=", info->blue_mask_size);
 
     if ((info->flags & MULTIBOOT_INFO_FRAMEBUFFER) == 0u ||
         info->framebuffer_addr_high != 0u ||
