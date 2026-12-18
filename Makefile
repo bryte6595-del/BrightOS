@@ -52,7 +52,10 @@ $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 $(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h | $(BUILD)\n\t$(CC) $(CFLAGS) -c $< -o $@\n\n$(BUILD)/console.o: src/console.c src/console.h | $(BUILD)
+$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/console.o: src/console.c src/console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
@@ -83,7 +86,7 @@ $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/p
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/brx.o
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
