@@ -2,11 +2,11 @@
 
 ## Current architecture
 
-The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a private flat GDT and a 256-entry IDT. CPU exceptions are reported to the serial console and halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
+The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a six-entry GDT containing kernel and user code/data descriptors plus a 32-bit TSS, and a 256-entry IDT. The TSS supplies a dedicated kernel stack for future privilege transitions. IDT vector 0x80 is a DPL 3 interrupt gate with a minimal register-only syscall ABI (`GET_TICKS`, `YIELD`); pointer-taking calls are deliberately absent until user-memory validation exists. The dispatcher currently has an in-kernel self-test only; no Ring 3 code is launched. CPU exceptions are reported to the serial console and halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
 
 The linker creates separate executable/read-only and writable load segments. The build rejects unresolved symbols and writable/executable ELF load segments.
 
-## Physical memory manager and paging
+## Privilege-transition groundwork\n\nThe GDT now contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` points to a dedicated transition stack and can be updated when a process is scheduled. The syscall entry is vector `0x80`, exposed at DPL 3, and returns values through EAX. Current calls are `GET_TICKS` and `YIELD`; unknown calls return `0xFFFFFFFF`. The syscall dispatcher self-test invokes the handler from kernel mode. This is scaffolding, not a completed user-mode security boundary.\n\nRing 3 execution is intentionally blocked until the paging subsystem uses 4 KiB page tables with supervisor-only kernel mappings and explicitly validated user pages. The current 4 MiB identity map does not provide safe per-process memory protection.\n\n## Physical memory manager and paging
 
 The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions.
 
@@ -68,7 +68,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 ## Automated checks
 
 1. Required toolchain programs are present.
-2. NASM assembles the 32-bit entry, GDT, interrupt and software-yield stubs.
+2. NASM assembles the 32-bit entry, GDT/TSS, interrupt, syscall and software-yield stubs.
 3. GCC compiles freestanding 32-bit C with warnings treated as errors and no hosted runtime.
 4. The linker emits an ELF32 i386 kernel with no unresolved symbols and no writable/executable load segment.
 5. GRUB recognizes the Multiboot v1 header.
@@ -78,7 +78,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 
 ## Known limitations and next breakpoints
 
-- The scheduler is cooperative, not preemptive.
+- Ring 3 execution and process isolation are not enabled yet; the 4 MiB identity map is not suitable for safely running untrusted user code.
 - BRX runs in a kernel interpreter, not a user-mode sandbox.
 - No 4 KiB page tables, per-process virtual address spaces, user-mode memory protection, or page-backed heap.
 - ATA supports only the primary-master LBA28 PIO interface and reads only.
