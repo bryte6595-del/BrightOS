@@ -72,8 +72,8 @@ set +e
     send_text "writetest"
     send_text "ls"
     send_text "cat hello"
-    send_text "write new.txt BrightOS writable FAT16 test"
-    send_text "cat new.txt"
+    send_text "write newtxt brightos writable fat16 test"
+    send_text "cat newtxt"
     send_text "run hello"
     send_text "uptime"
     printf 'quit\n'
@@ -100,7 +100,7 @@ if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active.
    ! grep -q "BrightOS FAT16 partition test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH" ||\
    ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH" ||\
-   ! grep -q "BrightOS writable FAT16 test" "$LOG_PATH"; then
+   ! grep -q "brightos writable fat16 test" "$LOG_PATH"; then
     echo "ERROR: FAT16 text file or BRX application output was not read correctly." >&2
     exit 1
 fi
