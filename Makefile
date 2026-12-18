@@ -115,6 +115,7 @@ iso: tools $(ISO)
 
 check: iso
 	@python3 tools/brpkg.py selftest
+	@python3 tools/brmeta.py selftest
 	@bash scripts/smoke-test.sh $(ISO)
 
 run: iso
