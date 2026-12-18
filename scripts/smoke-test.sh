@@ -73,7 +73,7 @@ for marker in BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_H
     fi
 done
 
-if ! grep -q "Paging: 4 KiB page tables; kernel text/rodata read-only; user pages are opt-in." "$LOG_PATH" ||
+if ! grep -q "Paging: 4 KiB tables; private upper-half address spaces; Ring 3 not enabled." "$LOG_PATH" ||
    ! grep -q "BrightOS FAT16 storage test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH"; then
     echo "ERROR: FAT16 text file or BRX application output was not read correctly." >&2
