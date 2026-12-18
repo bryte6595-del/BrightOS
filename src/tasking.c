@@ -18,7 +18,6 @@ typedef unsigned int u32;
 #define TASK_STATE_DEAD 3u
 
 struct task {
-    u32 saved_esp;
     u32 saved_irq_esp;
     volatile u32 state;
     u32 id;
@@ -40,7 +39,6 @@ static u32 next_task_id;
 static u32 tasking_ready;
 static volatile u32 background_heartbeat;
 
-extern void task_switch(u32 *old_esp, u32 new_esp);
 
 static void task_bootstrap(void) __attribute__((noreturn));
 
@@ -65,7 +63,6 @@ void tasking_init(void)
     u32 index;
 
     for (index = 0u; index < TASK_MAX_COUNT; ++index) {
-        tasks[index].saved_esp = 0u;
         tasks[index].saved_irq_esp = 0u;
         tasks[index].state = TASK_STATE_UNUSED;
         tasks[index].id = 0u;
@@ -93,31 +90,14 @@ int task_create(task_entry_t entry)
         if (tasks[slot].state == TASK_STATE_UNUSED ||
             tasks[slot].state == TASK_STATE_DEAD) {
             u32 top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
-            u32 *stack;
 
             top &= 0xFFFFFFF0u;
-            top -= 4u; /* New C function entry must have ESP == 12 mod 16. */
-            stack = (u32 *)top;
-
-            /* Build the stack image consumed by POPAD, POPFD, and RET. */
-            *--stack = (u32)task_bootstrap; /* Return address. */
-            *--stack = 0x00000202u;         /* EFLAGS: reserved bit + IF. */
-            *--stack = 0u;                  /* EAX */
-            *--stack = 0u;                  /* ECX */
-            *--stack = 0u;                  /* EDX */
-            *--stack = 0u;                  /* EBX */
-            *--stack = 0u;                  /* Saved ESP slot for POPAD. */
-            *--stack = 0u;                  /* EBP */
-            *--stack = 0u;                  /* ESI */
-            *--stack = 0u;                  /* EDI */
-
-            tasks[slot].saved_esp = (u32)stack;
 
             /* A first-run task must also be resumable through the IRQ/IRET path. */
             {
                 struct task_interrupt_frame *frame =
                     (struct task_interrupt_frame *)
-                    ((u32)stack - 64u);
+                    (top - 60u);
                 u32 frame_address = (u32)frame;
                 frame = (struct task_interrupt_frame *)frame_address;
                 frame->ds = 0x10u;
@@ -144,45 +124,11 @@ int task_create(task_entry_t entry)
 
 void task_yield(void)
 {
-    u32 old_task;
-    u32 offset;
-    u32 next_task = TASK_MAX_COUNT;
-    u32 saved_flags;
-
-    if (tasking_ready == 0u) {
-        return;
+    if (tasking_ready != 0u) {
+        /* INT 0x30 is a software scheduling trap, not a hardware IRQ. */
+        __asm__ volatile ("int $0x30" : : : "memory", "cc");
     }
-
-    __asm__ volatile ("pushfl; popl %0; cli" : "=r"(saved_flags) : : "memory");
-    old_task = current_task;
-    if (tasks[old_task].state == TASK_STATE_RUNNING) {
-        tasks[old_task].state = TASK_STATE_READY;
-    }
-
-    for (offset = 1u; offset <= TASK_MAX_COUNT; ++offset) {
-        u32 candidate = (old_task + offset) % TASK_MAX_COUNT;
-        if (candidate != old_task &&
-            tasks[candidate].state == TASK_STATE_READY) {
-            next_task = candidate;
-            break;
-        }
-    }
-
-    if (next_task == TASK_MAX_COUNT) {
-        if (tasks[old_task].state == TASK_STATE_READY) {
-            tasks[old_task].state = TASK_STATE_RUNNING;
-        }
-        __asm__ volatile ("pushl %0; popfl" : : "r"(saved_flags) : "memory", "cc");
-        return;
-    }
-
-    tasks[next_task].state = TASK_STATE_RUNNING;
-    ++tasks[old_task].switches;
-    current_task = next_task;
-    task_switch(&tasks[old_task].saved_esp, tasks[next_task].saved_esp);
-    __asm__ volatile ("pushl %0; popfl" : : "r"(saved_flags) : "memory", "cc");
 }
-
 
 /*
  * Called from the timer interrupt with interrupts disabled. Returns the
