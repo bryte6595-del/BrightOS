@@ -313,6 +313,36 @@ int graphics_init(graphics_u32 multiboot_info_address)
     blue_position = info->blue_position;
     blue_mask_size = info->blue_mask_size;
 
+    /*
+     * Some VBE implementations leave the Multiboot red mask empty. Prefer
+     * the VBE linear mask fields when present, then use the common xRGB
+     * layout as a last-resort 32-bit RGB fallback.
+     */
+    if (red_mask_size == 0u || green_mask_size == 0u ||
+        blue_mask_size == 0u) {
+        const u8 *vbe = (const u8 *)info->vbe_mode_info;
+        if (vbe != (const u8 *)0 &&
+            vbe[54] != 0u && vbe[56] != 0u && vbe[58] != 0u) {
+            red_mask_size = vbe[54];
+            red_position = vbe[55];
+            green_mask_size = vbe[56];
+            green_position = vbe[57];
+            blue_mask_size = vbe[58];
+            blue_position = vbe[59];
+        }
+    }
+
+    if (red_mask_size == 0u || green_mask_size == 0u ||
+        blue_mask_size == 0u) {
+        red_position = 16u;
+        red_mask_size = 8u;
+        green_position = 8u;
+        green_mask_size = 8u;
+        blue_position = 0u;
+        blue_mask_size = 8u;
+        serial_write("BRIGHTOS_FRAMEBUFFER_RGB_DEFAULTED\\n");
+    }
+
     serial_write_hex("FB_RED_POSITION=", red_position);
     serial_write_hex("FB_RED_MASK=", red_mask_size);
     serial_write_hex("FB_GREEN_POSITION=", green_position);
