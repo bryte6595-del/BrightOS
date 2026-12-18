@@ -199,6 +199,10 @@ static void test_worker_b(void)
 /* These workers deliberately never yield. Only the PIT can share the CPU. */
 static void preempt_worker_a(void)
 {
+    /* Must be interrupted so worker B can release this wait condition. */
+    while (preempt_counter_b == 0u) {
+        ++preempt_counter_a;
+    }
     while (preempt_counter_a < 20000000u) {
         ++preempt_counter_a;
     }
@@ -206,6 +210,10 @@ static void preempt_worker_a(void)
 
 static void preempt_worker_b(void)
 {
+    /* Must be interrupted so worker A can release this wait condition. */
+    while (preempt_counter_a == 0u) {
+        ++preempt_counter_b;
+    }
     while (preempt_counter_b < 20000000u) {
         ++preempt_counter_b;
     }
