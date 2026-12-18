@@ -4,6 +4,7 @@
  */
 
 #include "graphics.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -263,6 +264,15 @@ int graphics_init(graphics_u32 multiboot_info_address)
     }
 
     info = (const struct multiboot_info_framebuffer *)multiboot_info_address;
+    serial_write_hex("FB_FLAGS=", info->flags);
+    serial_write_hex("FB_ADDR_LO=", info->framebuffer_addr_low);
+    serial_write_hex("FB_ADDR_HI=", info->framebuffer_addr_high);
+    serial_write_hex("FB_PITCH=", info->framebuffer_pitch);
+    serial_write_hex("FB_WIDTH=", info->framebuffer_width);
+    serial_write_hex("FB_HEIGHT=", info->framebuffer_height);
+    serial_write_hex("FB_BPP=", info->framebuffer_bpp);
+    serial_write_hex("FB_TYPE=", info->framebuffer_type);
+
     if ((info->flags & MULTIBOOT_INFO_FRAMEBUFFER) == 0u ||
         info->framebuffer_addr_high != 0u ||
         info->framebuffer_bpp != 32u ||
