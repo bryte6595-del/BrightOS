@@ -318,6 +318,23 @@ pmm_u32 pmm_alloc_frame(void)
     return 0u;
 }
 
+int pmm_frame_is_allocated(pmm_u32 physical_address)
+{
+    u32 frame;
+
+    if ((physical_address & (PMM_FRAME_SIZE - 1u)) != 0u) {
+        return 0;
+    }
+
+    frame = physical_address >> PMM_FRAME_SHIFT;
+    if (frame < PMM_FIRST_FRAME || frame >= PMM_MAX_FRAMES) {
+        return 0;
+    }
+
+    return bit_is_set(managed_bitmap, frame) &&
+           bit_is_set(used_bitmap, frame);
+}
+
 int pmm_free_frame(pmm_u32 physical_address)
 {
     u32 frame;
