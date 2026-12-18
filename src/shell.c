@@ -88,7 +88,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, write NAME TEXT, run APP, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -201,6 +201,22 @@ static void shell_execute(const char *command)
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_OK\n");
+        }
+    } else if (string_starts_with(command, "ls ") && command[3] != '\0') {
+        int count = fat16_list_directory(command + 3, directory_buffer,
+                                         sizeof(directory_buffer));
+        if (count < 0) {
+            shell_write("Directory not found or read error.\\n");
+        } else {
+            shell_write(directory_buffer);
+            serial_write("BRIGHTOS_SHELL_LS_DIR_OK\\n");
+        }
+    } else if (string_starts_with(command, "mkdir ") && command[6] != '\0') {
+        if (fat16_create_root_directory(command + 6)) {
+            shell_write("Directory created.\\n");
+            serial_write("BRIGHTOS_FAT16_MKDIR_OK\\n");
+        } else {
+            shell_write("Directory creation failed (invalid name, duplicate, or no space).\\n");
         }
     } else if (string_starts_with(command, "write ") && command[6] != '\0') {
         char filename[13];
