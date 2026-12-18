@@ -6,6 +6,11 @@ typedef void (*task_entry_t)(void);
 
 void tasking_init(void);
 int task_create(task_entry_t entry);
+int task_create_user(task_u32 entry, task_u32 user_stack,
+                    int address_space_id);
+void tasking_terminate_current(void);
+int tasking_current_space_id(void);
+task_u32 tasking_user_exit_count(void);
 void task_yield(void);
 void *tasking_preempt(void *frame_pointer);
 int tasking_self_test(void);
