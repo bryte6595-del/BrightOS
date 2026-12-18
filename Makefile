@@ -38,7 +38,7 @@ $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
-	$(NASM) -f elf32 -Wall -Werror $< -o $@
+	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
 $(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
