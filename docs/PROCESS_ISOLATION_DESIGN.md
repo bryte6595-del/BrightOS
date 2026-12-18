@@ -1,11 +1,15 @@
 # Process isolation design
 
-Status: design and guardrail stage. This document is not a claim that user-mode
-processes are already implemented.
+Status: address-space foundation implemented; Ring 3 processes are not yet enabled.
+This document distinguishes implemented paging isolation from the remaining
+privilege-transition and process-runtime work.
 
 ## Current memory model
 
-The current kernel uses one global page directory with 4 KiB identity mappings.
+The kernel uses a global supervisor page-directory template with 4 KiB identity mappings.
+The paging subsystem can create up to four additional page directories. Each new
+directory initially shares the supervisor identity page tables, then receives
+private page tables on demand for upper-half user mappings.
 Kernel text and read-only data are supervisor-only and protected by CR0.WP.
 The page-directory entries permit user access so that individual PTEs can be
 made user-accessible later, but almost all current PTEs remain supervisor-only.
@@ -13,8 +17,13 @@ made user-accessible later, but almost all current PTEs remain supervisor-only.
 The paging API now rejects user mappings below 0xC0000000. The lower 3 GiB
 therefore remains reserved for the kernel, its identity map, and direct access
 to physical memory. The upper 1 GiB is reserved for future process mappings.
-This check is a safety boundary in the current API, not address-space isolation:
-there is still one active page directory, and no Ring 3 program is launched.
+The page-space self-test creates two independent directories, maps a page in
+one, confirms that the other retains its supervisor identity mapping, activates
+the first directory, verifies memory access through its user mapping, and then
+returns to the kernel directory. This verifies page-table separation in CPL0.
+It does not yet test access from Ring 3, process scheduling, or syscall pointer
+validation. Mapped data frames remain caller-owned; address-space teardown frees
+its private page tables and page-directory frame.
 
 ## Intended virtual layout
 
