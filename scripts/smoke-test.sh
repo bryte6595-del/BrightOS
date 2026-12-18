@@ -72,6 +72,8 @@ set +e
     send_text "writetest"
     send_text "ls"
     send_text "cat hello"
+    send_text "write new.txt BrightOS writable FAT16 test"
+    send_text "cat new.txt"
     send_text "run hello"
     send_text "uptime"
     printf 'quit\n'
@@ -85,7 +87,7 @@ set -e
 
 cat "$LOG_PATH"
 
-for marker in BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ATA_OK BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_OK BRIGHTOS_TASKING_OK BRIGHTOS_RING3_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+for marker in BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ATA_OK BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_OK BRIGHTOS_FAT16_WRITE_OK BRIGHTOS_TASKING_OK BRIGHTOS_RING3_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
               BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
@@ -97,7 +99,8 @@ done
 if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active." "$LOG_PATH" ||
    ! grep -q "BrightOS FAT16 partition test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH" ||\
-   ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH"; then
+   ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH" ||\
+   ! grep -q "BrightOS writable FAT16 test" "$LOG_PATH"; then
     echo "ERROR: FAT16 text file or BRX application output was not read correctly." >&2
     exit 1
 fi
