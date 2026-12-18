@@ -103,7 +103,7 @@ static void shell_execute(const char *command)
         serial_write("BRIGHTOS_SHELL_HEAP_OK\n");
     } else if (string_equal(command, "paging")) {
         shell_write(paging_is_enabled() ?
-                    "Paging: 4 KiB page tables; kernel text/rodata read-only; user pages are opt-in.\n" :
+                    "Paging: 4 KiB tables; private upper-half address spaces; Ring 3 not enabled.\n" :
                     "Paging: disabled.\n");
         serial_write("BRIGHTOS_SHELL_PAGING_OK\n");
     } else if (string_equal(command, "tasks")) {
