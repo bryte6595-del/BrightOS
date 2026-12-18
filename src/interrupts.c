@@ -1,5 +1,7 @@
 #include "interrupts.h"
 #include "tasking.h"
+#include "syscall.h"
+#include "gdt.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -61,6 +63,7 @@ extern u32 irq_stub_table[];
 extern u32 isr_default;
 extern void idt_load(u32 pointer_address);
 extern void yield_stub(void);
+extern void syscall_stub(void);
 
 static void outb(u16 port, u8 value)
 {
@@ -221,6 +224,10 @@ struct interrupt_registers *interrupt_dispatch(struct interrupt_registers *regis
         panic_exception(registers);
     }
 
+    if (number == BRIGHTOS_SYSCALL_VECTOR) {
+        return syscall_dispatch(registers);
+    }
+
     if (number == 32u) {
         ++ticks;
     }
@@ -261,6 +268,9 @@ void interrupts_init(void)
         idt_set_gate(index + 32u, irq_stub_table[index], 0x08u, 0x8Eu);
     }
     idt_set_gate(48u, (u32)&yield_stub, 0x08u, 0x8Eu);
+    /* DPL 3 permits a future Ring 3 caller to enter through INT 0x80. */
+    idt_set_gate(BRIGHTOS_SYSCALL_VECTOR, (u32)&syscall_stub,
+                 GDT_KERNEL_CODE_SELECTOR, 0xEEu);
 
     idt_load((u32)&idt_ptr);
     pic_remap();
