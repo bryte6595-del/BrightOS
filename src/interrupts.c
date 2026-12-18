@@ -2,6 +2,7 @@
 #include "tasking.h"
 #include "syscall.h"
 #include "gdt.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
