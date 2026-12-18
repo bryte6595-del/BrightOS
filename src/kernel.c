@@ -5,6 +5,7 @@
 
 #include "pmm.h"
 #include "gdt.h"
+#include "syscall.h"
 #include "interrupts.h"
 #include "console.h"
 #include "serial.h"
