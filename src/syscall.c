@@ -32,7 +32,7 @@ static int copy_user_buffer(u32 address, u32 length, char *destination)
         }
         destination[index] = ((const char *)address)[index];
     }
-    destination[length] = '\\0';
+    destination[length] = '\0';
     return 1;
 }
 
