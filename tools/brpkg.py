@@ -244,6 +244,29 @@ def self_test() -> None:
         else:
             raise AssertionError("extractor overwrote existing files without permission")
 
+        outside = root / "outside"
+        outside.mkdir()
+        (installed / "escape").symlink_to(outside, target_is_directory=True)
+        source = root / "symlink-source"
+        (source / "escape").mkdir(parents=True)
+        (source / "escape" / "payload.bin").write_bytes(b"must-not-escape")
+        symlink_manifest = {
+            "id": "brightos.symlink-test",
+            "version": "1.0.0",
+            "files": ["escape/payload.bin"],
+        }
+        symlink_manifest_path = source / "manifest.json"
+        symlink_manifest_path.write_text(json.dumps(symlink_manifest), encoding="utf-8")
+        symlink_package = root / "symlink.brpkg"
+        build_package(source, symlink_manifest_path, symlink_package)
+        try:
+            extract_package(symlink_package, installed)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("extractor followed a destination symlink")
+        assert not (outside / "payload.bin").exists()
+
         corrupted = bytearray(package.read_bytes())
         corrupted[-1] ^= 0xFF
         bad_package = root / "corrupt.brpkg"
