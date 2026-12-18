@@ -52,7 +52,7 @@ $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 $(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h | $(BUILD)
+$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/console.o: src/console.c src/console.h | $(BUILD)
@@ -79,7 +79,7 @@ $(BUILD)/ata.o: src/ata.c src/ata.h | $(BUILD)
 $(BUILD)/fat16.o: src/fat16.c src/fat16.h src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/tasking.o: src/tasking.c src/tasking.h | $(BUILD)
+$(BUILD)/tasking.o: src/tasking.c src/tasking.h src/gdt.h src/paging.h src/pmm.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/pmm.h src/tasking.h | $(BUILD)
