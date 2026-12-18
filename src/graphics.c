@@ -340,7 +340,7 @@ int graphics_init(graphics_u32 multiboot_info_address)
         green_mask_size = 8u;
         blue_position = 0u;
         blue_mask_size = 8u;
-        serial_write("BRIGHTOS_FRAMEBUFFER_RGB_DEFAULTED\\n");
+        serial_write("BRIGHTOS_FRAMEBUFFER_RGB_DEFAULTED\n");
     }
 
     serial_write_hex("FB_RED_POSITION=", red_position);
