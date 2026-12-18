@@ -45,6 +45,12 @@ isr_default:
     push dword 255
     jmp interrupt_common
 
+global syscall_stub
+syscall_stub:
+    push dword 0
+    push dword 128
+    jmp interrupt_common
+
 global yield_stub
 yield_stub:
     push dword 0
