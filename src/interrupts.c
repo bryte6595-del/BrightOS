@@ -282,6 +282,14 @@ void interrupts_init(void)
     __asm__ volatile ("sti");
 }
 
+int interrupts_self_test(void)
+{
+    return idt_ptr.limit == (u16)(sizeof(idt) - 1u) &&
+           idt[BRIGHTOS_SYSCALL_VECTOR].selector == GDT_KERNEL_CODE_SELECTOR &&
+           idt[BRIGHTOS_SYSCALL_VECTOR].flags == 0xEEu &&
+           idt[BRIGHTOS_SYSCALL_VECTOR].zero == 0u;
+}
+
 irq_u32 timer_ticks(void)
 {
     return ticks;
