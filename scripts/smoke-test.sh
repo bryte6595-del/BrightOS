@@ -2,10 +2,11 @@
 set -euo pipefail
 
 ISO_PATH="${1:-build/brightos.iso}"
+DISK_PATH="build/test-disk.img"
 LOG_PATH="build/qemu-smoke.log"
 MONITOR_LOG="build/qemu-monitor.log"
 
-for tool in qemu-system-i386 timeout; do
+for tool in qemu-system-i386 timeout mkfs.fat mcopy dd; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "ERROR: missing smoke-test tool: $tool" >&2
         exit 1
@@ -16,6 +17,11 @@ test -s "$ISO_PATH" || {
     echo "ERROR: ISO missing or empty: $ISO_PATH" >&2
     exit 1
 }
+
+dd if=/dev/zero of="$DISK_PATH" bs=1M count=16 status=none
+mkfs.fat -F 16 -n BRIGHTOS "$DISK_PATH" >/dev/null
+printf 'BrightOS FAT16 storage test passed.\n' > build/hello
+mcopy -i "$DISK_PATH" build/hello ::hello
 
 send_text() {
     local text="$1"
@@ -35,10 +41,14 @@ set +e
     send_text "mem"
     send_text "heap"
     send_text "paging"
+    send_text "disk"
+    send_text "ls"
+    send_text "cat hello"
     send_text "uptime"
     printf 'quit\n'
-} | timeout 22s qemu-system-i386 \
+} | timeout 28s qemu-system-i386 \
     -machine pc -m 128M -display none \
+    -drive "file:$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio \
     -no-reboot -no-shutdown -cdrom "$ISO_PATH" >"$MONITOR_LOG" 2>&1
 qemu_status=$?
@@ -46,16 +56,22 @@ set -e
 
 cat "$LOG_PATH"
 
-for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
-              BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK; do
+for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_ATA_OK BRIGHTOS_FAT16_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+              BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
+              BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
-        echo "ERROR: required boot/shell marker missing: $marker" >&2
+        echo "ERROR: required boot/storage/shell marker missing: $marker" >&2
         exit 1
     fi
 done
 
+if ! grep -q "BrightOS FAT16 storage test passed." "$LOG_PATH"; then
+    echo "ERROR: FAT16 file contents were not read correctly." >&2
+    exit 1
+fi
+
 if grep -q "BRIGHTOS_.*FAILED\|BRIGHTOS_BOOT_ERROR\|BRIGHTOS_EXCEPTION" "$LOG_PATH"; then
-    echo "ERROR: kernel reported a boot, interrupt, or self-test failure." >&2
+    echo "ERROR: kernel reported a boot, storage, interrupt, or self-test failure." >&2
     exit 1
 fi
 
@@ -64,4 +80,4 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
-echo "QEMU kernel, PMM, heap, paging, timer, keyboard input and shell tests passed."
+echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, timer, keyboard and shell tests passed."

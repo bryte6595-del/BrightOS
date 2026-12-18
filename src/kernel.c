@@ -11,6 +11,8 @@
 #include "shell.h"
 #include "heap.h"
 #include "paging.h"
+#include "ata.h"
+#include "fat16.h"
 
 typedef unsigned int u32;
 
@@ -85,6 +87,19 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
     serial_write("PAGING: 4 MiB PSE identity map enabled.\n");
     serial_write("BRIGHTOS_PAGING_OK\n");
+
+    if (ata_init()) {
+        serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
+        serial_write("BRIGHTOS_ATA_OK\n");
+        if (fat16_mount()) {
+            serial_write("FAT16: read-only root filesystem mounted.\n");
+            serial_write("BRIGHTOS_FAT16_OK\n");
+        } else {
+            serial_write("FAT16: no supported FAT16 volume found.\n");
+        }
+    } else {
+        serial_write("ATA: primary master not detected.\n");
+    }
 
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");

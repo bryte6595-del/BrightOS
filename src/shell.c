@@ -6,10 +6,17 @@
 #include "interrupts.h"
 #include "heap.h"
 #include "paging.h"
+#include "ata.h"
+#include "fat16.h"
 
 typedef unsigned int u32;
+typedef unsigned char u8;
 
 #define COMMAND_CAPACITY 80u
+#define FILE_BUFFER_SIZE 4096u
+
+static char file_buffer[FILE_BUFFER_SIZE];
+static char directory_buffer[1024];
 
 static int string_equal(const char *left, const char *right)
 {
@@ -21,6 +28,16 @@ static int string_equal(const char *left, const char *right)
         ++right;
     }
     return *left == '\0' && *right == '\0';
+}
+
+static int string_starts_with(const char *text, const char *prefix)
+{
+    while (*prefix != '\0') {
+        if (*text++ != *prefix++) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static void shell_write(const char *message)
@@ -52,10 +69,24 @@ static void shell_write_dec(const char *label, u32 value)
     shell_write("\n");
 }
 
+static void shell_print_file(const u8 *buffer, u32 length)
+{
+    u32 index;
+
+    for (index = 0u; index < length; ++index) {
+        console_putc((char)buffer[index]);
+        if (buffer[index] == '\n') {
+            serial_write("\n");
+        } else {
+            serial_putc((char)buffer[index]);
+        }
+    }
+}
+
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, paging, disk, ls, cat NAME, uptime, clear\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -73,6 +104,41 @@ static void shell_execute(const char *command)
                     "Paging: enabled, 4 MiB identity map; no process isolation yet.\n" :
                     "Paging: disabled.\n");
         serial_write("BRIGHTOS_SHELL_PAGING_OK\n");
+    } else if (string_equal(command, "disk")) {
+        if (ata_is_present()) {
+            shell_write("Primary ATA disk detected.\n");
+            shell_write_dec("Sectors: ", ata_sector_count());
+            shell_write(fat16_is_mounted() ?
+                        "FAT16 root filesystem mounted read-only.\n" :
+                        "No supported FAT16 volume mounted.\n");
+        } else {
+            shell_write("No primary ATA disk detected.\n");
+        }
+    } else if (string_equal(command, "ls")) {
+        int count = fat16_list_root(directory_buffer, sizeof(directory_buffer));
+        if (count < 0) {
+            shell_write("No mounted FAT16 root directory or read error.\n");
+        } else {
+            shell_write(directory_buffer);
+            serial_write("BRIGHTOS_SHELL_LS_OK\n");
+        }
+    } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
+        fat16_file_t file;
+        u32 bytes_read;
+
+        if (!fat16_find_root(command + 4, &file)) {
+            shell_write("File not found.\n");
+        } else if (!fat16_read_file(&file, (u8 *)file_buffer,
+                                    sizeof(file_buffer) - 1u, &bytes_read)) {
+            shell_write("File read failed or file exceeds 4095 bytes.\n");
+        } else {
+            file_buffer[bytes_read] = '\0';
+            shell_print_file((const u8 *)file_buffer, bytes_read);
+            if (bytes_read == 0u || file_buffer[bytes_read - 1u] != '\n') {
+                shell_write("\n");
+            }
+            serial_write("BRIGHTOS_SHELL_CAT_OK\n");
+        }
     } else if (string_equal(command, "uptime")) {
         shell_write_dec("Timer ticks: ", timer_ticks());
         shell_write_dec("Uptime seconds: ", timer_ticks() / 100u);

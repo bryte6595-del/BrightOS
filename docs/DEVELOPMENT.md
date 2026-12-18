@@ -6,21 +6,23 @@ The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRU
 
 The linker creates separate executable/read-only and writable load segments. The build rejects unresolved symbols and writable/executable ELF load segments.
 
-## Physical memory manager
+## Physical memory manager and paging
 
-The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions. A boot-time self-test allocates three distinct frames, releases them, and checks that the free-frame count returns to its starting value.
+The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions.
 
-## Paging
-
-The paging bootstrap checks CPUID support for PSE, builds a 4 KiB-aligned page directory with 1024 4 MiB identity mappings, enables CR4.PSE and CR0.PG, and tests reading/writing a physical frame through its identity-mapped virtual address.
-
-This is translation, not isolation. All mapped pages are supervisor-only 4 MiB pages with broad read/write access. There are no separate process address spaces, fine-grained page permissions, demand paging, or page faults recovered by the kernel.
+The paging bootstrap checks CPUID support for PSE, builds a 4 KiB-aligned page directory with 1024 4 MiB identity mappings, enables CR4.PSE and CR0.PG, and tests reading/writing a physical frame through its identity-mapped virtual address. This is translation, not isolation. All mapped pages are supervisor-only 4 MiB pages with broad read/write access.
 
 ## Kernel heap
 
-An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, first-fit allocation, splitting, freeing, invalid/double-free rejection, and adjacent free-block coalescing. The boot-time self-test writes to three allocations, frees them in a non-FIFO order, checks double-free rejection, and confirms the original free-byte count is restored.
+An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, first-fit allocation, splitting, freeing, invalid/double-free rejection, and adjacent free-block coalescing. The boot-time self-test writes to three allocations, frees them in a non-FIFO order, checks double-free rejection, and confirms the original free-byte count is restored. It will be replaced by a page-backed heap after paging is developed further.
 
-This heap is deliberately bounded. It will be replaced by a page-backed heap after paging is developed further.
+## ATA and FAT16 storage
+
+The primary-master ATA driver uses LBA28 PIO reads with bounded polling waits and checks the IDENTIFY sector count. It is read-only and does not issue disk write commands.
+
+The FAT16 reader validates the BPB and volume signature, checks the FAT16 cluster-count range and FAT capacity, lists regular files in the root directory, resolves 8.3 filenames case-insensitively, follows FAT cluster chains, and reads file contents. It does not write, create, delete, or modify files, and does not support subdirectories, FAT12, FAT32, long filenames, or partition-table parsing.
+
+The QEMU test creates a temporary FAT16 disk containing a small `hello` file, attaches it as primary-master IDE, and verifies that BrightOS detects the drive, mounts the volume, lists the file, and reads its contents.
 
 ## Text console and shell
 
@@ -31,10 +33,11 @@ The VGA text console maintains a cursor, handles newlines, backspace, tabs, and 
 - `mem`
 - `heap`
 - `paging`
+- `disk`
+- `ls`
+- `cat NAME`
 - `uptime`
 - `clear`
-
-The automated QEMU test uses the virtual keyboard to enter `help`, `mem`, `heap`, `paging`, and `uptime`, then checks serial markers proving the commands were processed.
 
 ## Build locally
 
@@ -42,7 +45,7 @@ On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common mtools xorriso qemu-system-x86
+sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common mtools dosfstools xorriso qemu-system-x86
 make clean check
 ```
 
@@ -56,14 +59,15 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 4. The linker emits an ELF32 i386 kernel with no unresolved symbols and no writable/executable load segment.
 5. GRUB recognizes the Multiboot v1 header.
 6. GRUB creates a non-empty bootable ISO.
-7. QEMU boots the ISO, checks the PMM/heap/paging/timer markers, and sends virtual keyboard input to the shell.
-8. The serial log must contain help, memory, heap, and paging command success markers.
+7. QEMU boots the ISO with a separate FAT16 test disk.
+8. The serial log must contain PMM, heap, paging, ATA, FAT16, timer, keyboard and shell success markers, including the contents of the test file.
 
 ## Known limitations and next breakpoints
 
 - No 4 KiB page tables, per-process virtual address spaces, user-mode memory protection, or page-backed heap.
-- No disk, filesystem, network, or graphics driver beyond VGA text output.
-- No scheduler or process model.
+- ATA supports only the primary-master LBA28 PIO interface and reads only.
+- FAT16 support is root-directory-only, read-only and 8.3-only.
+- No scheduler or process model, application loader, network stack, or graphics driver beyond VGA text output.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
 - QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.
