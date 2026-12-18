@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import pathlib
 import re
 import struct
@@ -150,7 +151,7 @@ def validate_theme(metadata: dict) -> list[dict]:
                 width < 1 or height < 1 or width > 16384 or height > 16384):
             raise ValueError(f"invalid dimensions for theme asset {path}")
         if (not isinstance(scale, (int, float)) or isinstance(scale, bool) or
-                scale <= 0 or scale > 8):
+                not math.isfinite(scale) or scale <= 0 or scale > 8):
             raise ValueError(f"invalid scale factor for theme asset {path}")
         clean_assets.append({
             "path": path,
