@@ -43,12 +43,12 @@ static int bpb_header_valid(const u8 *sector)
 {
     u32 total = read_u16(&sector[19]) != 0u ?
                 read_u16(&sector[19]) : read_u32(&sector[32]);
-    u32 sectors_per_cluster = sector[13];
+    u32 cluster_sectors = sector[13];
 
     return sector[510] == 0x55u && sector[511] == 0xAAu &&
            read_u16(&sector[11]) == FAT16_SECTOR_SIZE &&
-           sectors_per_cluster != 0u &&
-           (sectors_per_cluster & (sectors_per_cluster - 1u)) == 0u &&
+           cluster_sectors != 0u &&
+           (cluster_sectors & (cluster_sectors - 1u)) == 0u &&
            read_u16(&sector[14]) != 0u && sector[16] != 0u &&
            read_u16(&sector[17]) != 0u && read_u16(&sector[22]) != 0u &&
            total != 0u;
