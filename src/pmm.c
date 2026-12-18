@@ -18,6 +18,7 @@ typedef unsigned int   u32;
 #define PMM_FIRST_FRAME 256u    /* Keep the first MiB unavailable. */
 
 #define MULTIBOOT_INFO_MEMORY_MAP (1u << 6)
+#define MULTIBOOT_INFO_FRAMEBUFFER (1u << 12)
 
 struct multiboot_info {
     u32 flags;
@@ -30,6 +31,25 @@ struct multiboot_info {
     u32 symbols[4];
     u32 mmap_length;
     u32 mmap_addr;
+    u32 drives_length;
+    u32 drives_addr;
+    u32 config_table;
+    u32 boot_loader_name;
+    u32 apm_table;
+    u32 vbe_control_info;
+    u32 vbe_mode_info;
+    u16 vbe_mode;
+    u16 vbe_interface_seg;
+    u16 vbe_interface_off;
+    u16 vbe_interface_len;
+    u32 framebuffer_addr_low;
+    u32 framebuffer_addr_high;
+    u32 framebuffer_pitch;
+    u32 framebuffer_width;
+    u32 framebuffer_height;
+    u8 framebuffer_bpp;
+    u8 framebuffer_type;
+    u8 framebuffer_color_info[6];
 } __attribute__((packed));
 
 struct multiboot_mmap_entry {
@@ -221,6 +241,23 @@ pmm_u32 pmm_init(pmm_u32 multiboot_info_address)
                   multiboot_info_address + (u32)sizeof(struct multiboot_info));
     reserve_range(info->mmap_addr, info->mmap_addr + info->mmap_length);
     reserve_range(0x000A0000u, 0x00100000u);
+
+    /* Keep a Multiboot-provided linear framebuffer out of the frame pool. */
+    if ((info->flags & MULTIBOOT_INFO_FRAMEBUFFER) != 0u &&
+        info->framebuffer_addr_high == 0u &&
+        info->framebuffer_pitch != 0u &&
+        info->framebuffer_height != 0u &&
+        info->framebuffer_pitch <=
+            0xFFFFFFFFu / info->framebuffer_height) {
+        u32 framebuffer_size =
+            info->framebuffer_pitch * info->framebuffer_height;
+        if (framebuffer_size != 0u &&
+            info->framebuffer_addr_low <=
+                0xFFFFFFFFu - framebuffer_size) {
+            reserve_range(info->framebuffer_addr_low,
+                          info->framebuffer_addr_low + framebuffer_size);
+        }
+    }
 
     free_frames = 0u;
     for (index = PMM_FIRST_FRAME; index < PMM_MAX_FRAMES; ++index) {
