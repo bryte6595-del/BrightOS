@@ -175,6 +175,34 @@ def verify_package(path: pathlib.Path) -> dict:
     return document
 
 
+def extract_package(package_path: pathlib.Path, destination: pathlib.Path,
+                    overwrite: bool = False) -> None:
+    document = verify_package(package_path)
+    raw = package_path.read_bytes()
+    (_, _, _, manifest_size, _, _, _, _, _, _) = HEADER.unpack_from(raw)
+    payload_start = HEADER_SIZE + manifest_size
+    payload = raw[payload_start:]
+
+    if destination.exists() and destination.is_symlink():
+        raise ValueError("destination must not be a symbolic link")
+    destination.mkdir(parents=True, exist_ok=True)
+    root = destination.resolve()
+
+    for entry in document["files"]:
+        relative = safe_package_path(entry["path"])
+        target = destination.joinpath(*relative.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.parent.resolve().is_relative_to(root):
+            raise ValueError(f"extraction path escapes destination: {entry['path']}")
+        if target.is_symlink():
+            raise ValueError(f"refusing to replace symbolic link: {entry['path']}")
+        if target.exists() and not overwrite:
+            raise ValueError(f"refusing to overwrite existing file: {entry['path']}")
+        offset = entry["offset"]
+        size = entry["size"]
+        target.write_bytes(payload[offset:offset + size])
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="brightos-brpkg-") as temporary:
         root = pathlib.Path(temporary)
@@ -194,6 +222,17 @@ def self_test() -> None:
         verified = verify_package(package)
         assert verified["id"] == "brightos.smoke"
         assert len(verified["files"]) == 2
+
+        installed = root / "installed"
+        extract_package(package, installed)
+        assert (installed / "apps" / "hello.brx").read_bytes() == b"BRX1-test-payload"
+        assert (installed / "README.txt").read_text(encoding="utf-8") == "BrightOS package test\\n"
+        try:
+            extract_package(package, installed)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("extractor overwrote existing files without permission")
 
         corrupted = bytearray(package.read_bytes())
         corrupted[-1] ^= 0xFF
@@ -228,6 +267,12 @@ def main() -> int:
     verify_parser = subparsers.add_parser("verify", help="verify a .brpkg package")
     verify_parser.add_argument("package", type=pathlib.Path)
 
+    extract_parser = subparsers.add_parser("extract", help="safely extract a verified package")
+    extract_parser.add_argument("package", type=pathlib.Path)
+    extract_parser.add_argument("destination", type=pathlib.Path)
+    extract_parser.add_argument("--force", action="store_true",
+                                help="allow replacing existing regular files")
+
     subparsers.add_parser("selftest", help="run builder/verifier security tests")
     args = parser.parse_args()
 
@@ -238,6 +283,9 @@ def main() -> int:
         elif args.command == "verify":
             document = verify_package(args.package)
             print(f"BRPKG OK: {document['id']} {document['package_version']}")
+        elif args.command == "extract":
+            extract_package(args.package, args.destination, args.force)
+            print(f"Extracted {args.package} to {args.destination}")
         else:
             self_test()
             print("BRPKG builder/verifier self-test passed.")
