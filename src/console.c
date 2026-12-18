@@ -1,4 +1,5 @@
 #include "console.h"
+#include "graphics.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -46,6 +47,7 @@ static void scroll_if_needed(void)
     }
 
     cursor_y = VGA_HEIGHT - 1u;
+    graphics_console_scroll();
 }
 
 void console_clear(void)
@@ -59,12 +61,14 @@ void console_clear(void)
 
     cursor_x = 0u;
     cursor_y = 0u;
+    graphics_console_clear();
     update_cursor();
 }
 
 void console_init(void)
 {
     console_clear();
+    graphics_console_init();
 }
 
 void console_putc(char character)
@@ -83,6 +87,7 @@ void console_putc(char character)
         }
         VGA_MEMORY[cursor_y * VGA_WIDTH + cursor_x] =
             (u16)(((u16)VGA_COLOR << 8) | (u16)' ');
+        graphics_console_putc(cursor_x, cursor_y, ' ');
     } else if (character == '\t') {
         u32 spaces = 4u - (cursor_x & 3u);
         while (spaces-- > 0u) {
@@ -92,6 +97,7 @@ void console_putc(char character)
     } else if ((u8)character >= 0x20u) {
         VGA_MEMORY[cursor_y * VGA_WIDTH + cursor_x] =
             (u16)(((u16)VGA_COLOR << 8) | (u8)character);
+        graphics_console_putc(cursor_x, cursor_y, character);
         ++cursor_x;
         if (cursor_x >= VGA_WIDTH) {
             cursor_x = 0u;
