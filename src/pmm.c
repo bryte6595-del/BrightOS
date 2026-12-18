@@ -139,8 +139,9 @@ static void add_usable_region(u32 base_low, u32 base_high,
     while (first < limit) {
         if (!bit_is_set(managed_bitmap, first)) {
             bit_set(managed_bitmap, first);
-            bit_set(used_bitmap, first);
+            bit_clear(used_bitmap, first);
             ++total_frames;
+            ++free_frames;
         }
         ++first;
     }
