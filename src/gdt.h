@@ -9,6 +9,8 @@
 
 void gdt_init(void);
 void gdt_set_kernel_stack(unsigned int stack_top);
+void gdt_reset_kernel_stack(void);
+unsigned int gdt_get_kernel_stack(void);
 int gdt_self_test(void);
 unsigned int gdt_self_test_status(void);
 
