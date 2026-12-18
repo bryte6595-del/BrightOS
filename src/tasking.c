@@ -19,10 +19,17 @@ typedef unsigned int u32;
 
 struct task {
     u32 saved_esp;
-    u32 state;
+    u32 saved_irq_esp;
+    volatile u32 state;
     u32 id;
     u32 switches;
     task_entry_t entry;
+};
+
+struct task_interrupt_frame {
+    u32 ds;
+    u32 edi, esi, ebp, saved_esp, ebx, edx, ecx, eax;
+    u32 interrupt_number, error_code, eip, cs, eflags;
 };
 
 static struct task tasks[TASK_MAX_COUNT];
@@ -59,6 +66,7 @@ void tasking_init(void)
 
     for (index = 0u; index < TASK_MAX_COUNT; ++index) {
         tasks[index].saved_esp = 0u;
+        tasks[index].saved_irq_esp = 0u;
         tasks[index].state = TASK_STATE_UNUSED;
         tasks[index].id = 0u;
         tasks[index].switches = 0u;
@@ -104,6 +112,24 @@ int task_create(task_entry_t entry)
             *--stack = 0u;                  /* EDI */
 
             tasks[slot].saved_esp = (u32)stack;
+
+            /* A first-run task must also be resumable through the IRQ/IRET path. */
+            {
+                struct task_interrupt_frame *frame =
+                    (struct task_interrupt_frame *)
+                    ((top - (u32)sizeof(struct task_interrupt_frame)) & 0xFFFFFFF0u);
+                u32 frame_address = (u32)frame;
+                frame = (struct task_interrupt_frame *)frame_address;
+                frame->ds = 0x10u;
+                frame->edi = 0u; frame->esi = 0u; frame->ebp = 0u;
+                frame->saved_esp = 0u; frame->ebx = 0u;
+                frame->edx = 0u; frame->ecx = 0u; frame->eax = 0u;
+                frame->interrupt_number = 32u; frame->error_code = 0u;
+                frame->eip = (u32)task_bootstrap;
+                frame->cs = 0x08u;
+                frame->eflags = 0x202u;
+                tasks[slot].saved_irq_esp = frame_address;
+            }
             tasks[slot].state = TASK_STATE_READY;
             tasks[slot].id = next_task_id++;
             tasks[slot].switches = 0u;
@@ -150,6 +176,50 @@ void task_yield(void)
     ++tasks[old_task].switches;
     current_task = next_task;
     task_switch(&tasks[old_task].saved_esp, tasks[next_task].saved_esp);
+}
+
+
+/*
+ * Called from the timer interrupt with interrupts disabled. Returns the
+ * interrupt-frame address that the common ISR epilogue must restore.
+ * The interrupted task resumes through the normal IRET path.
+ */
+void *tasking_preempt(void *frame_pointer)
+{
+    u32 old_task;
+    u32 offset;
+    u32 next_task = TASK_MAX_COUNT;
+
+    if (tasking_ready == 0u || frame_pointer == (void *)0) {
+        return frame_pointer;
+    }
+
+    old_task = current_task;
+    tasks[old_task].saved_irq_esp = (u32)frame_pointer;
+    if (tasks[old_task].state == TASK_STATE_RUNNING) {
+        tasks[old_task].state = TASK_STATE_READY;
+    }
+
+    for (offset = 1u; offset <= TASK_MAX_COUNT; ++offset) {
+        u32 candidate = (old_task + offset) % TASK_MAX_COUNT;
+        if (tasks[candidate].state == TASK_STATE_READY &&
+            tasks[candidate].saved_irq_esp != 0u) {
+            next_task = candidate;
+            break;
+        }
+    }
+
+    if (next_task == TASK_MAX_COUNT) {
+        tasks[old_task].state = TASK_STATE_RUNNING;
+        return frame_pointer;
+    }
+
+    tasks[next_task].state = TASK_STATE_RUNNING;
+    if (next_task != old_task) {
+        ++tasks[old_task].switches;
+    }
+    current_task = next_task;
+    return (void *)tasks[next_task].saved_irq_esp;
 }
 
 static volatile u32 test_counter_a;
