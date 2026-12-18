@@ -1,6 +1,6 @@
 /*
  * BrightOS primary-master ATA PIO driver.
- * Read-only LBA28 access, polling mode, bounded waits, 512-byte sectors.
+ * LBA28 single-sector read/write, polling mode, bounded waits, 512-byte sectors.
  */
 
 #include "ata.h"
