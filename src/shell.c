@@ -88,7 +88,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, run APP, uptime, clear, writetest\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, write NAME TEXT, run APP, uptime, clear, writetest\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -163,6 +163,36 @@ static void shell_execute(const char *command)
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_OK\n");
+        }
+    } else if (string_starts_with(command, "write ") && command[6] != '\0') {
+        char filename[13];
+        const char *data;
+        u32 name_length = 0u;
+        u32 data_length = 0u;
+
+        while (command[6u + name_length] != '\0' &&
+               command[6u + name_length] != ' ' && name_length < 12u) {
+            filename[name_length] = command[6u + name_length];
+            ++name_length;
+        }
+
+        if (name_length == 0u || name_length >= 12u ||
+            command[6u + name_length] != ' ') {
+            shell_write("Usage: write NAME TEXT (8.3 filename).\\n");
+            return;
+        }
+
+        filename[name_length] = '\0';
+        data = command + 7u + name_length;
+        while (data[data_length] != '\0') {
+            ++data_length;
+        }
+
+        if (!fat16_write_root_file(filename, (const u8 *)data, data_length)) {
+            shell_write("File creation failed (read-only media, invalid name, or no space).\\n");
+        } else {
+            shell_write("File created.\\n");
+            serial_write("BRIGHTOS_FAT16_WRITE_OK\\n");
         }
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
         fat16_file_t file;
