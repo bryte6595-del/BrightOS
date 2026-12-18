@@ -151,7 +151,7 @@ static void shell_execute(const char *command)
             shell_write("Primary ATA disk detected.\n");
             shell_write_dec("Sectors: ", ata_sector_count());
             shell_write(fat16_is_mounted() ?
-                        "FAT16 root filesystem mounted read-only.\n" :
+                        "FAT16 root filesystem mounted (root-file creation enabled).\n" :
                         "No supported FAT16 volume mounted.\n");
         } else {
             shell_write("No primary ATA disk detected.\n");
