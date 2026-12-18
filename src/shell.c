@@ -9,6 +9,7 @@
 #include "ata.h"
 #include "fat16.h"
 #include "tasking.h"
+#include "brx.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -87,7 +88,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, run APP, uptime, clear\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -147,6 +148,12 @@ static void shell_execute(const char *command)
                 shell_write("\n");
             }
             serial_write("BRIGHTOS_SHELL_CAT_OK\n");
+        }
+    } else if (string_starts_with(command, "run ") && command[4] != '\0') {
+        if (brx_run_file(command + 4)) {
+            serial_write("BRIGHTOS_SHELL_RUN_OK\n");
+        } else {
+            shell_write("Application failed to load or execute.\n");
         }
     } else if (string_equal(command, "uptime")) {
         shell_write_dec("Timer ticks: ", timer_ticks());

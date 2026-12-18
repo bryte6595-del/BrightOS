@@ -23,7 +23,7 @@ LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 all: iso
 
 tools:
-	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf nm mkfs.fat mcopy dd; do \
+	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf nm mkfs.fat mcopy dd python3; do \
 		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	@echo "Toolchain check passed."
@@ -43,7 +43,7 @@ $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 $(BUILD)/tasking_asm.o: src/tasking.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
@@ -64,7 +64,7 @@ $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)
@@ -82,8 +82,11 @@ $(BUILD)/fat16.o: src/fat16.c src/fat16.h src/ata.h | $(BUILD)
 $(BUILD)/tasking.o: src/tasking.c src/tasking.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking_asm.o $(BUILD)/tasking.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking_asm.o $(BUILD)/tasking.o
+$(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/pmm.h src/tasking.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking_asm.o $(BUILD)/tasking.o $(BUILD)/brx.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking_asm.o $(BUILD)/tasking.o $(BUILD)/brx.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)

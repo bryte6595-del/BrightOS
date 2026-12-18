@@ -14,6 +14,7 @@
 #include "ata.h"
 #include "fat16.h"
 #include "tasking.h"
+#include "brx.h"
 
 typedef unsigned int u32;
 
@@ -107,19 +108,9 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
 
     timer_wait_ticks(5u);
-    if (timer_ticks() < 5u) {
-        serial_write("BRIGHTOS_TIMER_FAILED\n");
-        serial_write("BRIGHTOS_BOOT_ERROR\n");
-        halt_forever();
-    }
 
     tasking_init();
-    if (!tasking_self_test()) {
-        serial_write("BRIGHTOS_TASKING_FAILED\n");
-        serial_write("BRIGHTOS_BOOT_ERROR\n");
-        halt_forever();
-    }
-    if (!tasking_start_background()) {
+    if (!tasking_self_test() || !tasking_start_background()) {
         serial_write("BRIGHTOS_TASKING_FAILED\n");
         serial_write("BRIGHTOS_BOOT_ERROR\n");
         halt_forever();

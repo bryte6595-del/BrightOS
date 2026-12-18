@@ -28,7 +28,13 @@ The primary-master ATA driver uses LBA28 PIO reads with bounded polling waits an
 
 The FAT16 reader validates the BPB and volume signature, checks the FAT16 cluster-count range and FAT capacity, lists regular files in the root directory, resolves 8.3 filenames case-insensitively, follows FAT cluster chains, and reads file contents. It does not write, create, delete, or modify files, and does not support subdirectories, FAT12, FAT32, long filenames, or partition-table parsing.
 
-The QEMU test creates a temporary FAT16 disk containing a small `hello` file, attaches it as primary-master IDE, and verifies that BrightOS detects the drive, mounts the volume, lists the file, and reads its contents.
+## BRX application runtime
+
+The first BRX format is a versioned 20-byte little-endian header followed by bytecode. The loader validates magic, version, header size, code length, entry offset and additive checksum. The interpreter has a bounded instruction budget and validates every operand. Version 1 supports PRINT, PRINT_U32, MEMORY, YIELD, CLEAR and HALT. It has no jumps or arbitrary memory access.
+
+The source assembler `tools/brxasm.py` converts `.brs` source into `.brx` bytecode. The shell command `run APP` automatically searches for `APP.BRX`.
+
+BRX programs currently run in the kernel interpreter. They are not native x86 binaries and do not have hardware-protected user-mode memory or a syscall boundary.
 
 ## Text console and shell
 
@@ -43,6 +49,7 @@ The VGA text console maintains a cursor, handles newlines, backspace, tabs, and 
 - `disk`
 - `ls`
 - `cat NAME`
+- `run APP`
 - `uptime`
 - `clear`
 
@@ -52,7 +59,7 @@ On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common mtools dosfstools xorriso qemu-system-x86
+sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common mtools dosfstools xorriso qemu-system-x86 python3
 make clean check
 ```
 
@@ -67,15 +74,16 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 5. GRUB recognizes the Multiboot v1 header.
 6. GRUB creates a non-empty bootable ISO.
 7. QEMU boots the ISO with a separate FAT16 test disk.
-8. The serial log must contain PMM, heap, paging, ATA, FAT16, tasking, timer, keyboard and shell success markers, including the contents of the test file.
+8. The serial log must contain PMM, heap, paging, ATA, FAT16, tasking, BRX app, timer, keyboard and shell success markers, including the contents of the test file and BRX application output.
 
 ## Known limitations and next breakpoints
 
 - The scheduler is cooperative, not preemptive.
+- BRX runs in a kernel interpreter, not a user-mode sandbox.
 - No 4 KiB page tables, per-process virtual address spaces, user-mode memory protection, or page-backed heap.
 - ATA supports only the primary-master LBA28 PIO interface and reads only.
 - FAT16 support is root-directory-only, read-only and 8.3-only.
-- No application loader, network stack, or graphics driver beyond VGA text output.
+- No network stack or graphics driver beyond VGA text output.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
 - QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.
