@@ -52,7 +52,7 @@ set +e
     printf 'quit\n'
 } | timeout 28s qemu-system-i386 \
     -machine pc -m 128M -display none -boot order=d \
-    -drive "file:$DISK_PATH,format=raw,if=ide,index=0" \
+    -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio \
     -no-reboot -no-shutdown -cdrom "$ISO_PATH" >"$MONITOR_LOG" 2>&1
 qemu_status=$?
