@@ -10,6 +10,7 @@
 #include "fat16.h"
 #include "tasking.h"
 #include "brx.h"
+#include "pci.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -88,7 +89,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -111,6 +112,9 @@ static void shell_execute(const char *command)
         shell_write_dec("Current task ID: ", tasking_current_id());
         shell_write_dec("Background heartbeat: ", tasking_heartbeat());
         serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
+    } else if (string_equal(command, "pci")) {
+        shell_write_dec("Enumerated PCI functions: ", pci_device_count());
+        serial_write("BRIGHTOS_SHELL_PCI_OK\\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
         u8 read_buffer[512];
