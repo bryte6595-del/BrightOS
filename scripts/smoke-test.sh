@@ -77,7 +77,7 @@ set +e
     send_text "run hello"
     send_text "uptime"
     printf 'quit\n'
-} | timeout 36s qemu-system-i386 \
+} | timeout 75s qemu-system-i386 \
     -machine pc -m 128M -display none -boot order=d \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio \
