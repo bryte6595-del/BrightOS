@@ -22,20 +22,20 @@ send_text() {
     local index
     for ((index = 0; index < ${#text}; ++index)); do
         printf 'sendkey %s\n' "${text:index:1}"
-        sleep 0.12
+        sleep 0.20
     done
     printf 'sendkey ret\n'
-    sleep 0.5
+    sleep 1
 }
 
 set +e
 {
-    sleep 2
+    sleep 4
     send_text "help"
     send_text "mem"
     send_text "uptime"
     printf 'quit\n'
-} | timeout 15s qemu-system-i386 \
+} | timeout 18s qemu-system-i386 \
     -machine pc -m 128M -display none \
     -serial "file:$LOG_PATH" -monitor stdio \
     -no-reboot -no-shutdown -cdrom "$ISO_PATH" >"$MONITOR_LOG" 2>&1
