@@ -64,7 +64,7 @@ set -e
 
 cat "$LOG_PATH"
 
-for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_ATA_OK BRIGHTOS_FAT16_OK BRIGHTOS_TASKING_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+for marker in BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_ATA_OK BRIGHTOS_FAT16_OK BRIGHTOS_TASKING_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
               BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
@@ -89,4 +89,4 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
-echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, cooperative scheduler, BRX app loader, timer, keyboard and shell tests passed."
+echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, preemptive scheduler, BRX app loader, timer, keyboard and shell tests passed."
