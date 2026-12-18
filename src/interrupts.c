@@ -221,6 +221,11 @@ struct interrupt_registers *interrupt_dispatch(struct interrupt_registers *regis
     u32 number = registers->interrupt_number;
 
     if (number < 32u) {
+        if ((registers->cs & 3u) == 3u) {
+            serial_write("BRIGHTOS_USER_EXCEPTION\n");
+            tasking_terminate_current();
+            return (struct interrupt_registers *)tasking_preempt(registers);
+        }
         panic_exception(registers);
     }
 
