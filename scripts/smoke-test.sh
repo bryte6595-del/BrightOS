@@ -6,7 +6,7 @@ DISK_PATH="build/test-disk.img"
 LOG_PATH="build/qemu-smoke.log"
 MONITOR_LOG="build/qemu-monitor.log"
 
-for tool in qemu-system-i386 timeout mkfs.fat mcopy dd python3; do
+for tool in qemu-system-i386 qemu-system-x86_64 timeout mkfs.fat mcopy dd python3 xorriso; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "ERROR: missing smoke-test tool: $tool" >&2
         exit 1
@@ -17,6 +17,19 @@ test -s "$ISO_PATH" || {
     echo "ERROR: ISO missing or empty: $ISO_PATH" >&2
     exit 1
 }
+
+# A dual-mode ISO must contain both El Torito BIOS and UEFI boot entries.
+xorriso -indev "$ISO_PATH" -report_el_torito plain > build/eltorito-report.txt 2>&1
+if ! grep -qi 'UEFI' build/eltorito-report.txt; then
+    cat build/eltorito-report.txt
+    echo "ERROR: ISO has no UEFI El Torito boot entry." >&2
+    exit 1
+fi
+if ! grep -qi 'BIOS' build/eltorito-report.txt; then
+    cat build/eltorito-report.txt
+    echo "ERROR: ISO has no legacy BIOS El Torito boot entry." >&2
+    exit 1
+fi
 
 dd if=/dev/zero of="$DISK_PATH" bs=1M count=32 status=none
 mkfs.fat -F 16 -n BRIGHTOS --offset=2048 "$DISK_PATH" >/dev/null
@@ -119,4 +132,39 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
-echo "QEMU kernel, PMM, heap, paging, ATA, FAT16, preemptive scheduler, BRX app loader, timer, keyboard and shell tests passed."
+# Boot the same ISO through x86_64 UEFI firmware (OVMF), without a disk image.
+OVMF_CODE=""
+for candidate in /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/qemu/OVMF_CODE.fd; do
+    if [[ -f "$candidate" ]]; then
+        OVMF_CODE="$candidate"
+        break
+    fi
+done
+if [[ -z "$OVMF_CODE" ]]; then
+    echo "ERROR: OVMF UEFI firmware image not found." >&2
+    exit 1
+fi
+UEFI_LOG="build/qemu-uefi-smoke.log"
+set +e
+timeout 25s qemu-system-x86_64 \\
+    -machine q35 -m 128M -display none -boot order=d \\
+    -bios "$OVMF_CODE" -serial "file:$UEFI_LOG" \\
+    -no-reboot -no-shutdown -cdrom "$ISO_PATH" \\
+    > build/qemu-uefi-monitor.log 2>&1
+uefi_status=$?
+set -e
+if [[ "$uefi_status" -ne 0 && "$uefi_status" -ne 124 ]]; then
+    cat build/qemu-uefi-monitor.log
+    echo "ERROR: UEFI QEMU exited unexpectedly (status: $uefi_status)." >&2
+    exit 1
+fi
+for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_BOOT_OK; do
+    if ! grep -q "$marker" "$UEFI_LOG"; then
+        cat "$UEFI_LOG" 2>/dev/null || true
+        cat build/qemu-uefi-monitor.log
+        echo "ERROR: UEFI boot did not reach marker: $marker" >&2
+        exit 1
+    fi
+done
+echo "UEFI OVMF boot passed; BIOS storage and kernel smoke tests passed."
+
