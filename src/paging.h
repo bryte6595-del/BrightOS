@@ -16,6 +16,18 @@ int paging_map_page(paging_u32 virtual_address,
                     paging_u32 physical_address,
                     paging_u32 flags);
 int paging_unmap_page(paging_u32 virtual_address);
+
+/* Per-process address spaces. Mapped physical frames remain caller-owned. */
+int paging_space_create(void);
+int paging_space_destroy(int space_id);
+int paging_space_activate(int space_id);
+void paging_space_activate_kernel(void);
+int paging_space_map_page(int space_id, paging_u32 virtual_address,
+                          paging_u32 physical_address, paging_u32 flags);
+int paging_space_unmap_page(int space_id, paging_u32 virtual_address);
+int paging_space_query(int space_id, paging_u32 virtual_address,
+                       paging_u32 *physical_address, paging_u32 *flags);
+
 int paging_self_test(void);
 
 #endif
