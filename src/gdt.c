@@ -96,19 +96,27 @@ void gdt_set_kernel_stack(u32 stack_top)
     }
 }
 
-int gdt_self_test(void)
+unsigned int gdt_self_test_status(void)
 {
     u16 task_register;
+    unsigned int failures = 0u;
     __asm__ volatile ("str %0" : "=r"(task_register));
 
-    return task_register == GDT_TSS_SELECTOR &&
-           gdt_ptr.limit == (u16)(sizeof(gdt) - 1u) &&
-           gdt[1].access == 0x9Au &&
-           gdt[2].access == 0x92u &&
-           gdt[3].access == 0xFAu &&
-           gdt[4].access == 0xF2u &&
-           gdt[5].access == 0x89u &&
-           tss.ss0 == GDT_KERNEL_DATA_SELECTOR &&
-           tss.esp0 != 0u &&
-           tss.iomap_base == (u16)sizeof(tss);
+    if (task_register != GDT_TSS_SELECTOR) failures |= 1u;
+    if (gdt_ptr.limit != (u16)(sizeof(gdt) - 1u)) failures |= 2u;
+    if (gdt[1].access != 0x9Au) failures |= 4u;
+    if (gdt[2].access != 0x92u) failures |= 8u;
+    if (gdt[3].access != 0xFAu) failures |= 16u;
+    if (gdt[4].access != 0xF2u) failures |= 32u;
+    if (gdt[5].access != 0x89u) failures |= 64u;
+    if (tss.ss0 != GDT_KERNEL_DATA_SELECTOR) failures |= 128u;
+    if (tss.esp0 == 0u) failures |= 256u;
+    if (tss.iomap_base != (u16)sizeof(tss)) failures |= 512u;
+
+    return failures;
+}
+
+int gdt_self_test(void)
+{
+    return gdt_self_test_status() == 0u;
 }
