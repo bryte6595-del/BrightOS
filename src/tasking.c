@@ -132,7 +132,8 @@ void task_yield(void)
 
     for (offset = 1u; offset <= TASK_MAX_COUNT; ++offset) {
         u32 candidate = (old_task + offset) % TASK_MAX_COUNT;
-        if (tasks[candidate].state == TASK_STATE_READY) {
+        if (candidate != old_task &&
+            tasks[candidate].state == TASK_STATE_READY) {
             next_task = candidate;
             break;
         }
