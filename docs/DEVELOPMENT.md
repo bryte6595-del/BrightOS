@@ -16,11 +16,11 @@ The paging bootstrap checks CPUID support for PSE, builds a 4 KiB-aligned page d
 
 An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, first-fit allocation, splitting, freeing, invalid/double-free rejection, and adjacent free-block coalescing. The boot-time self-test writes to three allocations, frees them in a non-FIFO order, checks double-free rejection, and confirms the original free-byte count is restored. It will be replaced by a page-backed heap after paging is developed further.
 
-## Cooperative task scheduler
+## Preemptive kernel task scheduler
 
-The kernel has a small round-robin cooperative scheduler with up to four kernel tasks, separate 4 KiB stacks, saved general registers and EFLAGS, task exit, dead-slot reuse, and an explicit yield function. The boot-time test runs two worker tasks to completion and verifies their independent counters. A background task increments a heartbeat; the shell yields regularly and exposes task count/current ID/heartbeat.
+The kernel has a round-robin scheduler with up to four kernel tasks and separate 4 KiB stacks. IRQ0 at 100 Hz saves the interrupted register frame and selects another runnable task; the ISR epilogue restores that task through IRET. `task_yield()` remains available for cooperative handoff. Task exit, dead-slot reuse, and task counters are supported. The boot-time self-test first checks cooperative handoff, then runs two CPU-bound workers that deliberately never yield and verifies both complete. A background task increments a heartbeat; the shell exposes task count/current ID/heartbeat.
 
-This is not preemptive multitasking. Tasks must call `task_yield()`; a task that loops without yielding can starve the others. There is no user mode, process isolation, per-task address space, or priority scheduler.
+This is preemptive kernel-thread scheduling, not process scheduling. All tasks share one address space and privilege level. The fixed task table has four slots, stacks are statically allocated, and there is no user mode, process isolation, per-task address space, locking API, or priority scheduler. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
 
 ## ATA and FAT16 storage
 
