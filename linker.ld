@@ -30,6 +30,8 @@ SECTIONS
 
     .data ALIGN(4096) :
     {
+        __kernel_readonly_end = .;
+        __kernel_data_start = .;
         *(.data .data.*)
     } :data
 
