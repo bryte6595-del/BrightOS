@@ -16,6 +16,7 @@
 #include "fat16.h"
 #include "tasking.h"
 #include "brx.h"
+#include "graphics.h"
 
 typedef unsigned int u32;
 
@@ -38,6 +39,9 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     u32 pmm_result;
 
     serial_init();
+    if (graphics_init(multiboot_info)) {
+        serial_write("BRIGHTOS_FRAMEBUFFER_OK\n");
+    }
     console_init();
     console_write("BrightOS\n");
     console_write("Original x86 operating-system kernel\n");
