@@ -39,18 +39,24 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     u32 pmm_result;
 
     serial_init();
+
+    /* Validate the boot protocol before dereferencing bootloader memory. */
+    if (multiboot_magic != MULTIBOOT_BOOTLOADER_MAGIC ||
+        multiboot_info == 0u) {
+        console_init();
+        console_write("BOOT ERROR: invalid Multiboot information\n");
+        serial_write("BRIGHTOS_BOOT_ERROR: invalid Multiboot information\n");
+        halt_forever();
+    }
+
     if (graphics_init(multiboot_info)) {
         serial_write("BRIGHTOS_FRAMEBUFFER_OK\n");
+    } else {
+        serial_write("BRIGHTOS_FRAMEBUFFER_FALLBACK\n");
     }
     console_init();
     console_write("BrightOS\n");
     console_write("Original x86 operating-system kernel\n");
-
-    if (multiboot_magic != MULTIBOOT_BOOTLOADER_MAGIC) {
-        console_write("BOOT ERROR: invalid Multiboot signature\n");
-        serial_write("BRIGHTOS_BOOT_ERROR: invalid Multiboot signature\n");
-        halt_forever();
-    }
 
     gdt_init();
     if (!gdt_self_test()) {
