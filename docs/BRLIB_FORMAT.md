@@ -1,7 +1,6 @@
 # BRLIB library format v1 proposal
 
-BRLIB is the planned BrightOS library container. It is a format proposal only;
-no kernel loader or linker for BRLIB exists yet.
+BRLIB is the planned BrightOS library container. The host-side builder and verifier are implemented in `tools/brmeta.py`. No kernel loader or linker for BRLIB exists yet.
 
 ## Header
 
@@ -37,6 +36,14 @@ and module lifetime rules are fully specified.
 
 ## Status
 
-The initial BRPKG host verifier is the reference for safe path and payload
-validation. BRLIB packing, linking, dynamic loading, dependency resolution, and
+Host tooling:
+
+```sh
+python3 tools/brmeta.py lib-pack ROOT manifest.json output.brlib
+python3 tools/brmeta.py lib-verify output.brlib
+python3 tools/brmeta.py selftest
+```
+
+The builder validates paths, exports, ABI metadata, payload ranges, CRC-32, and
+per-module SHA-256. Linking, dynamic loading, dependency resolution, and runtime
 ABI compatibility checks remain unimplemented.
