@@ -106,7 +106,7 @@ void shell_run(void)
                 serial_putc(' ');
                 serial_putc('\b');
             }
-        } else if (character >= 0x20 && character <= 0x7Eu) {
+        } else if (character >= 32 && character <= 126) {
             if (length < COMMAND_CAPACITY - 1u) {
                 command[length++] = (char)character;
                 console_putc((char)character);
