@@ -50,7 +50,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         halt_forever();
     }
 
-    if (graphics_init(multiboot_info)) {
+    if (graphics_init(multiboot_info) && graphics_self_test()) {
         serial_write("BRIGHTOS_FRAMEBUFFER_OK\n");
     } else {
         serial_write("BRIGHTOS_FRAMEBUFFER_FALLBACK\n");
