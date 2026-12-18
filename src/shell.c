@@ -176,9 +176,9 @@ static void shell_execute(const char *command)
             ++name_length;
         }
 
-        if (name_length == 0u || name_length >= 12u ||
+        if (name_length == 0u ||
             command[6u + name_length] != ' ') {
-            shell_write("Usage: write NAME TEXT (8.3 filename).\\n");
+            shell_write("Usage: write NAME TEXT (8.3 filename).\n");
             return;
         }
 
@@ -189,10 +189,10 @@ static void shell_execute(const char *command)
         }
 
         if (!fat16_write_root_file(filename, (const u8 *)data, data_length)) {
-            shell_write("File creation failed (read-only media, invalid name, or no space).\\n");
+            shell_write("File creation failed (read-only media, invalid name, or no space).\n");
         } else {
-            shell_write("File created.\\n");
-            serial_write("BRIGHTOS_FAT16_WRITE_OK\\n");
+            shell_write("File created.\n");
+            serial_write("BRIGHTOS_FAT16_WRITE_OK\n");
         }
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
         fat16_file_t file;
