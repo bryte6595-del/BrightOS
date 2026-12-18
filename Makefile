@@ -34,14 +34,26 @@ $(BUILD):
 $(BUILD)/boot.o: src/boot.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/pmm.h | $(BUILD)
+$(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
+	$(NASM) -f elf32 -Wall -Werror $< -o $@
+
+$(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
+	$(NASM) -f elf32 -Wall -Werror $< -o $@
+
+$(BUILD)/kernel.o: src/kernel.c src/pmm.h src/gdt.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o
+$(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)

@@ -4,7 +4,9 @@ BrightOS is an original operating-system project targeting legacy x86 PCs.
 
 ## Current milestone
 
-The kernel boots through legacy BIOS using GRUB/Multiboot v1. It now parses the Multiboot physical memory map and initializes an original 4 KiB physical frame allocator. The allocator is exercised by an automated allocation/free self-test during boot.
+The 32-bit legacy-BIOS kernel now installs its own flat GDT, parses the Multiboot physical memory map, initializes a 4 KiB physical frame allocator, installs an IDT with CPU exception handlers, remaps the PIC, starts a 100 Hz PIT timer, and queues keyboard IRQ scancodes.
+
+GitHub Actions builds the ISO and boots it in QEMU. The serial-console smoke test requires the PMM, timer/IRQ, and kernel boot self-test markers.
 
 ## Project principles
 
@@ -15,6 +17,6 @@ The kernel boots through legacy BIOS using GRUB/Multiboot v1. It now parses the 
 
 ## Current limitations
 
-This remains an early kernel, not a complete operating system. Paging, a heap, interrupt handling, keyboard input, storage, filesystems, multitasking, user mode, applications, networking and a desktop are not implemented yet. The first allocator manages physical addresses below 4 GiB and does not yet enable paging.
+This is still an early kernel, not a complete operating system. Paging, virtual memory, a kernel heap, disk drivers, filesystems, multitasking, user mode, application loading, networking and a graphical desktop are not implemented yet. Keyboard IRQ scancodes are queued but not yet translated into characters or exposed through a shell.
 
 The QEMU test is not proof of compatibility with physical hardware. The Dell Latitude E6510 still requires a separate test.

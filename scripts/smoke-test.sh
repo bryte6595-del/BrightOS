@@ -25,29 +25,21 @@ set -e
 
 cat "$LOG_PATH"
 
-if grep -q "BRIGHTOS_BOOT_ERROR" "$LOG_PATH"; then
-    echo "ERROR: kernel reported a boot error." >&2
-    exit 1
-fi
-
-if ! grep -q "BRIGHTOS_PMM_OK" "$LOG_PATH"; then
-    echo "ERROR: physical memory manager did not pass its self-test." >&2
-    exit 1
-fi
-
-if grep -q "BRIGHTOS_PMM_SELFTEST_FAILED" "$LOG_PATH"; then
-    echo "ERROR: PMM allocator self-test failed." >&2
-    exit 1
-fi
-
-if grep -q "BRIGHTOS_BOOT_OK" "$LOG_PATH"; then
-    if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
-        echo "ERROR: QEMU exited unexpectedly after the boot marker (status: $qemu_status)." >&2
+for marker in BRIGHTOS_PMM_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK; do
+    if ! grep -q "$marker" "$LOG_PATH"; then
+        echo "ERROR: required boot marker missing: $marker" >&2
         exit 1
     fi
-    echo "QEMU kernel and PMM boot test passed (QEMU exit status: $qemu_status)."
-    exit 0
+done
+
+if grep -q "BRIGHTOS_.*FAILED\|BRIGHTOS_BOOT_ERROR\|BRIGHTOS_EXCEPTION" "$LOG_PATH"; then
+    echo "ERROR: kernel reported a boot, interrupt, or self-test failure." >&2
+    exit 1
 fi
 
-echo "ERROR: BrightOS boot marker was not observed (QEMU exit status: $qemu_status)." >&2
-exit 1
+if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
+    echo "ERROR: QEMU exited unexpectedly (status: $qemu_status)." >&2
+    exit 1
+fi
+
+echo "QEMU kernel, PMM and interrupt/timer tests passed."

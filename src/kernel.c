@@ -1,9 +1,11 @@
 /*
- * BrightOS original kernel bootstrap and early console.
+ * BrightOS original kernel bootstrap.
  * No hosted C library, Linux kernel, or runtime is used.
  */
 
 #include "pmm.h"
+#include "gdt.h"
+#include "interrupts.h"
 
 typedef unsigned char  u8;
 typedef unsigned short u16;
@@ -119,7 +121,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_init();
     vga_clear();
     vga_write_at(1u, 3u, "BrightOS", 0x0Bu);
-    vga_write_at(3u, 3u, "Kernel and physical memory manager", 0x07u);
+    vga_write_at(3u, 3u, "Kernel, memory manager and interrupt core", 0x07u);
 
     if (multiboot_magic != MULTIBOOT_BOOTLOADER_MAGIC) {
         vga_write_at(5u, 3u, "BOOT ERROR: invalid Multiboot signature", 0x4Fu);
@@ -127,8 +129,8 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         halt_forever();
     }
 
-    serial_write("BrightOS: kernel entry reached.\n");
-    serial_write("PMM: parsing Multiboot physical memory map.\n");
+    gdt_init();
+    serial_write("GDT: kernel code/data segments installed.\n");
 
     pmm_result = pmm_init(multiboot_info);
     if (pmm_result != PMM_OK) {
@@ -148,13 +150,27 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         halt_forever();
     }
 
-    vga_write_at(5u, 3u, "Physical memory manager online.", 0x0Au);
-    vga_write_at(7u, 3u, "Allocator self-test passed.", 0x0Au);
-    vga_write_at(9u, 3u, "Paging, drivers and applications are not implemented yet.", 0x07u);
-
     serial_write("BRIGHTOS_PMM_OK\n");
-    serial_write("BrightOS: physical frame allocator self-test passed.\n");
+    interrupts_init();
+    serial_write("IDT: exception and IRQ gates installed.\n");
+    serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
+
+    timer_wait_ticks(5u);
+    if (timer_ticks() < 5u) {
+        serial_write("BRIGHTOS_TIMER_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+
+    vga_write_at(5u, 3u, "Physical memory manager online.", 0x0Au);
+    vga_write_at(7u, 3u, "Interrupts and 100 Hz system timer online.", 0x0Au);
+    vga_write_at(9u, 3u, "Keyboard IRQ queue ready; storage and shell are next.", 0x07u);
+
+    serial_write("BRIGHTOS_IRQ_OK\n");
+    serial_write("BrightOS: timer interrupt self-test passed.\n");
     serial_write("BRIGHTOS_BOOT_OK\n");
 
-    halt_forever();
+    for (;;) {
+        __asm__ volatile ("hlt");
+    }
 }
