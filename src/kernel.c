@@ -113,7 +113,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("IDT: exception and IRQ gates installed.\n");
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
 
-    if (!syscall_self_test()) {
+    if (!interrupts_self_test() || !syscall_self_test()) {
         serial_write("BRIGHTOS_SYSCALL_FAILED\n");
         serial_write("BRIGHTOS_BOOT_ERROR\n");
         halt_forever();
