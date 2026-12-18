@@ -1,0 +1,74 @@
+# BrightOS implementation roadmap
+
+This roadmap tracks the work required to turn the current kernel prototype into a usable operating system. A subsystem is not complete merely because a header, format document, stub, or host-side tool exists.
+
+## Current baseline
+
+- 32-bit x86 Multiboot v1 kernel.
+- Existing legacy BIOS boot path; x86_64 UEFI GRUB boot path is being added to automated validation.
+- Physical frame allocator, paging, kernel heap, GDT/TSS, IDT, exceptions, PIC/PIT, keyboard input.
+- Timer-preemptive fixed-table task scheduler, separate address spaces, Ring 3 smoke tasks, and a small syscall ABI.
+- Primary-master ATA PIO and limited FAT16 root-directory operations.
+- Framebuffer text console and VGA fallback.
+- Kernel-hosted BRX interpreter and host-side BRPKG/BRLIB/BRTHEME tools.
+- QEMU regression suite for boot, memory, task isolation, storage, shell, and application smoke tests.
+
+## Work stages
+
+### 1. Boot and platform foundation
+- [x] Preserve the existing Multiboot v1 BIOS boot path.
+- [ ] Build hybrid ISO with BIOS and UEFI boot entries.
+- [ ] Boot the ISO under OVMF in CI and assert kernel boot markers.
+- [ ] Test on physical Legacy BIOS hardware without writing to internal disks.
+- [ ] Add boot diagnostics and a documented recovery path.
+
+### 2. Kernel runtime and executable model
+- [ ] Replace the fixed four-task table with dynamic task allocation and safe reclamation.
+- [ ] Define a stable userspace ABI and syscall error model.
+- [ ] Add a general ELF32 executable loader with strict segment validation.
+- [ ] Add user-space startup/runtime support and process arguments/environment.
+- [ ] Add wait/exit, parent-child relationships, and robust scheduler tests.
+- [ ] Add user/kernel boundary fuzz and malformed executable tests.
+
+### 3. Storage and filesystems
+- [ ] Add a block-device abstraction and device enumeration.
+- [ ] Add PCI enumeration and identify storage controllers.
+- [ ] Add filesystem support beyond the current FAT16 subset.
+- [ ] Add nested paths, create/read/write/rename/delete, long filenames, and metadata.
+- [ ] Add caching, error handling, and crash-consistency tests.
+- [ ] Keep destructive tests confined to disposable emulator disks.
+
+### 4. Hardware and input
+- [ ] Add PCI bus enumeration and driver registration.
+- [ ] Add PS/2 mouse input and pointer events.
+- [ ] Add USB host-controller support and USB keyboard/storage drivers.
+- [ ] Add ACPI discovery, power management, and reboot/shutdown.
+- [ ] Add audio and broader hardware support only after stable driver interfaces exist.
+
+### 5. Graphics and desktop
+- [ ] Move from framebuffer text output to a pixel-oriented graphics API.
+- [ ] Add rectangle, bitmap, font, clipping, and double-buffer primitives.
+- [ ] Add an input event queue and mouse cursor.
+- [ ] Add a window manager, focus, z-order, decorations, and compositing.
+- [ ] Add desktop shell, taskbar/panel, launcher, settings, and file manager.
+- [ ] Add theme loading only after the graphics and windowing APIs stabilize.
+
+### 6. Networking and applications
+- [ ] Add network-device discovery and an Ethernet driver.
+- [ ] Add ARP, IPv4, ICMP, UDP, TCP, DNS, and DHCP with protocol tests.
+- [ ] Add socket APIs and userspace network tools.
+- [ ] Move BRX execution out of the kernel and define a safe application ABI.
+- [ ] Add package installation, dependency metadata, signatures, and rollback.
+- [ ] Add core applications after process, filesystem, graphics, and network APIs stabilize.
+
+### 7. Installation, security, and release
+- [ ] Create a non-destructive live environment and installer.
+- [ ] Require explicit target-disk selection and show destructive operations before execution.
+- [ ] Add user accounts, permissions, authentication, and secure defaults.
+- [ ] Add reproducible builds, release checksums, signed artifacts, and upgrade tests.
+- [ ] Test on the target Dell Latitude E6510 and additional BIOS/UEFI machines.
+- [ ] Publish a feature matrix that distinguishes implemented, QEMU-tested, and hardware-tested features.
+
+## Release rule
+
+Do not label BrightOS a daily-use desktop OS until the general executable loader, stable userspace ABI, reliable filesystem, input stack, graphical desktop, networking, installer, and security model are implemented and tested. Keep the current bootable developer ISO separate from any installer image.
