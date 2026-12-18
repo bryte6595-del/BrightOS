@@ -27,7 +27,11 @@ send_text() {
     local text="$1"
     local index
     for ((index = 0; index < ${#text}; ++index)); do
-        printf 'sendkey %s\n' "${text:index:1}"
+        local key="${text:index:1}"
+        if [[ "$key" == " " ]]; then
+            key="spc"
+        fi
+        printf 'sendkey %s\n' "$key"
         sleep 0.20
     done
     printf 'sendkey ret\n'
