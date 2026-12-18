@@ -34,11 +34,14 @@ $(BUILD):
 $(BUILD)/boot.o: src/boot.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/pmm.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o
+$(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/pmm.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
@@ -47,7 +50,7 @@ verify: $(KERNEL)
 	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
-	@test -z "$(nm -u $(KERNEL))" || { echo "ERROR: kernel contains unresolved symbols." >&2; nm -u $(KERNEL); exit 1; }
+	@test -z "$$(nm -u $(KERNEL))" || { echo "ERROR: kernel contains unresolved symbols."; nm -u $(KERNEL); exit 1; }
 	@echo "Kernel format and Multiboot checks passed."
 
 $(ISO): verify grub/grub.cfg

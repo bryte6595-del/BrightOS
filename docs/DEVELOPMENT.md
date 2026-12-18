@@ -1,10 +1,14 @@
 # BrightOS development notes
 
-## Scope of this milestone
+## Current architecture
 
-This repository currently targets a small x86 kernel prototype booted by GRUB using the Multiboot v1 handoff. The kernel is original BrightOS code. GRUB, NASM, GCC/binutils, QEMU, and ISO tooling are external development tools, not components copied from another operating-system kernel.
+The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. The processor in the target Dell Latitude E6510 supports this mode. A later milestone can add x86-64 long mode.
 
-The initial entry point is 32-bit protected mode. This is a deliberate compatibility-first step and is supported by the 64-bit-capable Intel Core i5 M 540 in the target Dell Latitude E6510. It does not yet provide long mode, paging, a heap, interrupts, drivers, a filesystem, networking, or a desktop.
+## Physical memory manager
+
+The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions. A boot-time self-test allocates three distinct frames, releases them, and checks that the free-frame count returns to its starting value.
+
+The allocator does not yet configure paging, virtual memory, a kernel heap, or protection between processes. Physical frame addresses are returned to kernel code and are not safe to dereference arbitrarily until paging and mapping policies exist.
 
 ## Build locally
 
@@ -12,32 +16,30 @@ On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common xorriso qemu-system-x86
+sudo apt-get install build-essential gcc-multilib nasm binutils grub-pc-bin grub-common mtools xorriso qemu-system-x86
 make clean check
 ```
 
 The ISO is written to `build/brightos.iso`. To launch it interactively, run `make run`.
 
-## Checks performed by the build
+## Automated checks
 
-1. Required tools are present.
+1. Required toolchain programs are present.
 2. NASM assembles the 32-bit entry point with warnings treated as errors.
 3. GCC compiles freestanding 32-bit C with warnings treated as errors and no hosted runtime.
-4. The linker emits an ELF32 i386 kernel.
-5. `grub-file` recognizes the Multiboot v1 header.
-6. `grub-mkrescue` creates a non-empty ISO.
-7. QEMU boots the ISO and the smoke test looks for `BRIGHTOS_BOOT_OK` on the serial console.
-
-A passing emulator test is not proof of physical-hardware compatibility. The E6510 still needs a separate real-machine test.
+4. The linker emits an ELF32 i386 kernel with no unresolved symbols.
+5. GRUB recognizes the Multiboot v1 header.
+6. GRUB creates a non-empty bootable ISO.
+7. QEMU boots the ISO and the serial test verifies both the PMM self-test marker and kernel boot marker.
 
 ## Known limitations and next breakpoints
 
-- No 64-bit kernel mode yet; the current kernel is a 32-bit bootstrap.
-- No memory map parsing or memory manager; the Multiboot info pointer is intentionally not consumed yet.
-- No IDT, interrupt controller setup, timer, scheduler, or user mode.
-- VGA text and COM1 serial output are assumed to be available in the initial PC-compatible environment.
-- No disk writes are performed. The first milestone is read-only and safe to test from an ISO.
-- QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and the E6510 graphics path remain unverified.
+- No IDT, exception handlers, interrupt controller setup, or timer.
+- No paging, virtual memory, kernel heap, or user mode.
+- No keyboard, disk, filesystem, network, or graphics driver beyond VGA text output.
+- No scheduler or process model.
+- The allocator currently tracks only the first 4 GiB of physical address space.
+- QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.
 
 ## Engineering rule
 

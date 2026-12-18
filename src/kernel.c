@@ -1,7 +1,9 @@
 /*
- * BrightOS original kernel bootstrap.
+ * BrightOS original kernel bootstrap and early console.
  * No hosted C library, Linux kernel, or runtime is used.
  */
+
+#include "pmm.h"
 
 typedef unsigned char  u8;
 typedef unsigned short u16;
@@ -60,6 +62,19 @@ static void serial_write(const char *message)
     }
 }
 
+static void serial_write_hex(const char *label, u32 value)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    int shift;
+
+    serial_write(label);
+    serial_write("0x");
+    for (shift = 28; shift >= 0; shift -= 4) {
+        serial_putc(digits[(value >> (u32)shift) & 0x0Fu]);
+    }
+    serial_write("\n");
+}
+
 static void vga_clear(void)
 {
     u32 index;
@@ -99,23 +114,46 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
 
 void kernel_main(u32 multiboot_magic, u32 multiboot_info)
 {
-    (void)multiboot_info;
+    u32 pmm_result;
+
     serial_init();
     vga_clear();
-
-    vga_write_at(2u, 3u, "BrightOS", 0x0Bu);
-    vga_write_at(4u, 3u, "Original kernel bootstrap", 0x07u);
+    vga_write_at(1u, 3u, "BrightOS", 0x0Bu);
+    vga_write_at(3u, 3u, "Kernel and physical memory manager", 0x07u);
 
     if (multiboot_magic != MULTIBOOT_BOOTLOADER_MAGIC) {
-        vga_write_at(6u, 3u, "BOOT ERROR: invalid Multiboot signature", 0x4Fu);
+        vga_write_at(5u, 3u, "BOOT ERROR: invalid Multiboot signature", 0x4Fu);
         serial_write("BRIGHTOS_BOOT_ERROR: invalid Multiboot signature\n");
         halt_forever();
     }
 
-    vga_write_at(6u, 3u, "Kernel entered successfully.", 0x0Au);
-    vga_write_at(8u, 3u, "This is an early boot test, not a complete operating system.", 0x07u);
-
     serial_write("BrightOS: kernel entry reached.\n");
+    serial_write("PMM: parsing Multiboot physical memory map.\n");
+
+    pmm_result = pmm_init(multiboot_info);
+    if (pmm_result != PMM_OK) {
+        vga_write_at(5u, 3u, "BOOT ERROR: physical memory manager failed", 0x4Fu);
+        serial_write_hex("BRIGHTOS_PMM_ERROR=", pmm_result);
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+
+    serial_write_hex("PMM_TOTAL_FRAMES=", pmm_total_frames());
+    serial_write_hex("PMM_FREE_FRAMES=", pmm_free_frames());
+
+    if (!pmm_self_test()) {
+        vga_write_at(5u, 3u, "BOOT ERROR: memory allocator self-test failed", 0x4Fu);
+        serial_write("BRIGHTOS_PMM_SELFTEST_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+
+    vga_write_at(5u, 3u, "Physical memory manager online.", 0x0Au);
+    vga_write_at(7u, 3u, "Allocator self-test passed.", 0x0Au);
+    vga_write_at(9u, 3u, "Paging, drivers and applications are not implemented yet.", 0x07u);
+
+    serial_write("BRIGHTOS_PMM_OK\n");
+    serial_write("BrightOS: physical frame allocator self-test passed.\n");
     serial_write("BRIGHTOS_BOOT_OK\n");
 
     halt_forever();

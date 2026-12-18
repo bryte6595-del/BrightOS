@@ -1,0 +1,328 @@
+/*
+ * BrightOS physical frame allocator.
+ *
+ * Uses the Multiboot v1 memory map and two bitmaps to track usable and
+ * allocated 4 KiB physical frames. This stage does not enable paging.
+ */
+
+#include "pmm.h"
+
+typedef unsigned char  u8;
+typedef unsigned int   u32;
+
+#define PMM_FRAME_SHIFT 12u
+#define PMM_FRAME_SIZE  (1u << PMM_FRAME_SHIFT)
+#define PMM_MAX_FRAMES  1048576u /* Addressable 4 GiB physical range. */
+#define PMM_WORD_BITS   32u
+#define PMM_WORD_COUNT  (PMM_MAX_FRAMES / PMM_WORD_BITS)
+#define PMM_FIRST_FRAME 256u    /* Keep the first MiB unavailable. */
+
+#define MULTIBOOT_INFO_MEMORY_MAP (1u << 6)
+
+struct multiboot_info {
+    u32 flags;
+    u32 mem_lower;
+    u32 mem_upper;
+    u32 boot_device;
+    u32 cmdline;
+    u32 mods_count;
+    u32 mods_addr;
+    u32 symbols[4];
+    u32 mmap_length;
+    u32 mmap_addr;
+} __attribute__((packed));
+
+struct multiboot_mmap_entry {
+    u32 size;
+    u32 base_low;
+    u32 base_high;
+    u32 length_low;
+    u32 length_high;
+    u32 type;
+} __attribute__((packed));
+
+static u32 used_bitmap[PMM_WORD_COUNT];
+static u32 managed_bitmap[PMM_WORD_COUNT];
+static u32 total_frames;
+static u32 free_frames;
+static u32 allocation_hint = PMM_FIRST_FRAME;
+static u32 last_error;
+
+extern u8 __kernel_start;
+extern u8 __kernel_end;
+
+static int bit_is_set(const u32 *bitmap, u32 frame)
+{
+    return (bitmap[frame / PMM_WORD_BITS] &
+            (1u << (frame % PMM_WORD_BITS))) != 0u;
+}
+
+static void bit_set(u32 *bitmap, u32 frame)
+{
+    bitmap[frame / PMM_WORD_BITS] |= 1u << (frame % PMM_WORD_BITS);
+}
+
+static void bit_clear(u32 *bitmap, u32 frame)
+{
+    bitmap[frame / PMM_WORD_BITS] &= ~(1u << (frame % PMM_WORD_BITS));
+}
+
+static void reserve_range(u32 start_address, u32 end_address)
+{
+    u32 first;
+    u32 limit;
+    u32 frame;
+
+    if (end_address <= start_address) {
+        return;
+    }
+
+    first = start_address >> PMM_FRAME_SHIFT;
+    limit = end_address >> PMM_FRAME_SHIFT;
+    if ((end_address & (PMM_FRAME_SIZE - 1u)) != 0u) {
+        ++limit;
+    }
+
+    if (limit > PMM_MAX_FRAMES) {
+        limit = PMM_MAX_FRAMES;
+    }
+
+    for (frame = first; frame < limit; ++frame) {
+        if (bit_is_set(managed_bitmap, frame)) {
+            bit_clear(managed_bitmap, frame);
+            --total_frames;
+
+            if (!bit_is_set(used_bitmap, frame)) {
+                bit_set(used_bitmap, frame);
+                --free_frames;
+            }
+        }
+    }
+}
+
+static void add_usable_region(u32 base_low, u32 base_high,
+                              u32 length_low, u32 length_high)
+{
+    u32 first;
+    u32 limit;
+    u32 end_address;
+
+    if (length_low == 0u && length_high == 0u) {
+        return;
+    }
+
+    /* This first allocator intentionally manages only the first 4 GiB. */
+    if (base_high != 0u || base_low >= 0xFFFFF000u) {
+        return;
+    }
+
+    first = base_low >> PMM_FRAME_SHIFT;
+    if ((base_low & (PMM_FRAME_SIZE - 1u)) != 0u) {
+        ++first;
+    }
+
+    if (length_high != 0u ||
+        length_low > (0xFFFFFFFFu - base_low)) {
+        limit = PMM_MAX_FRAMES;
+    } else {
+        end_address = base_low + length_low;
+        limit = end_address >> PMM_FRAME_SHIFT;
+    }
+
+    if (first < PMM_FIRST_FRAME) {
+        first = PMM_FIRST_FRAME;
+    }
+    if (limit > PMM_MAX_FRAMES) {
+        limit = PMM_MAX_FRAMES;
+    }
+
+    while (first < limit) {
+        if (!bit_is_set(managed_bitmap, first)) {
+            bit_set(managed_bitmap, first);
+            bit_set(used_bitmap, first);
+            ++total_frames;
+        }
+        ++first;
+    }
+}
+
+pmm_u32 pmm_init(pmm_u32 multiboot_info_address)
+{
+    const struct multiboot_info *info;
+    const u8 *map;
+    u32 index;
+    u32 offset;
+
+    for (index = 0u; index < PMM_WORD_COUNT; ++index) {
+        used_bitmap[index] = 0xFFFFFFFFu;
+        managed_bitmap[index] = 0u;
+    }
+
+    total_frames = 0u;
+    free_frames = 0u;
+    allocation_hint = PMM_FIRST_FRAME;
+    last_error = PMM_OK;
+
+    if (multiboot_info_address == 0u) {
+        last_error = PMM_ERR_BAD_INFO;
+        return last_error;
+    }
+
+    info = (const struct multiboot_info *)multiboot_info_address;
+    if ((info->flags & MULTIBOOT_INFO_MEMORY_MAP) == 0u) {
+        last_error = PMM_ERR_NO_MMAP;
+        return last_error;
+    }
+
+    if (info->mmap_length < 4u || info->mmap_addr == 0u ||
+        info->mmap_addr > (0xFFFFFFFFu - info->mmap_length)) {
+        last_error = PMM_ERR_BAD_MMAP;
+        return last_error;
+    }
+
+    map = (const u8 *)info->mmap_addr;
+    offset = 0u;
+
+    while (offset < info->mmap_length) {
+        const struct multiboot_mmap_entry *entry;
+        u32 entry_size;
+
+        if ((info->mmap_length - offset) < 4u) {
+            last_error = PMM_ERR_BAD_MMAP;
+            return last_error;
+        }
+
+        entry_size = *(const u32 *)(map + offset);
+        if (entry_size < 20u ||
+            entry_size > (info->mmap_length - offset - 4u)) {
+            last_error = PMM_ERR_BAD_MMAP;
+            return last_error;
+        }
+
+        entry = (const struct multiboot_mmap_entry *)(map + offset);
+        if (entry->type == 1u) {
+            add_usable_region(entry->base_low, entry->base_high,
+                              entry->length_low, entry->length_high);
+        }
+
+        offset += entry_size + 4u;
+    }
+
+    if (total_frames == 0u) {
+        last_error = PMM_ERR_NO_USABLE_RAM;
+        return last_error;
+    }
+
+    /* Reserve low memory, the kernel image, and bootloader-owned data. */
+    reserve_range(0u, 0x00100000u);
+    reserve_range((u32)&__kernel_start, (u32)&__kernel_end);
+    reserve_range(multiboot_info_address,
+                  multiboot_info_address + (u32)sizeof(struct multiboot_info));
+    reserve_range(info->mmap_addr, info->mmap_addr + info->mmap_length);
+    reserve_range(0x000A0000u, 0x00100000u);
+
+    free_frames = 0u;
+    for (index = PMM_FIRST_FRAME; index < PMM_MAX_FRAMES; ++index) {
+        if (bit_is_set(managed_bitmap, index) &&
+            !bit_is_set(used_bitmap, index)) {
+            ++free_frames;
+        }
+    }
+
+    if (free_frames == 0u) {
+        last_error = PMM_ERR_NO_FREE_RAM;
+        return last_error;
+    }
+
+    return PMM_OK;
+}
+
+pmm_u32 pmm_last_error(void)
+{
+    return last_error;
+}
+
+pmm_u32 pmm_total_frames(void)
+{
+    return total_frames;
+}
+
+pmm_u32 pmm_free_frames(void)
+{
+    return free_frames;
+}
+
+pmm_u32 pmm_alloc_frame(void)
+{
+    u32 scanned;
+
+    for (scanned = 0u; scanned < (PMM_MAX_FRAMES - PMM_FIRST_FRAME); ++scanned) {
+        u32 frame = allocation_hint + scanned;
+
+        if (frame >= PMM_MAX_FRAMES) {
+            frame = PMM_FIRST_FRAME +
+                    (frame - PMM_MAX_FRAMES);
+        }
+
+        if (bit_is_set(managed_bitmap, frame) &&
+            !bit_is_set(used_bitmap, frame)) {
+            bit_set(used_bitmap, frame);
+            --free_frames;
+            allocation_hint = frame + 1u;
+            if (allocation_hint >= PMM_MAX_FRAMES) {
+                allocation_hint = PMM_FIRST_FRAME;
+            }
+            return frame << PMM_FRAME_SHIFT;
+        }
+    }
+
+    return 0u;
+}
+
+int pmm_free_frame(pmm_u32 physical_address)
+{
+    u32 frame;
+
+    if ((physical_address & (PMM_FRAME_SIZE - 1u)) != 0u) {
+        return 0;
+    }
+
+    frame = physical_address >> PMM_FRAME_SHIFT;
+    if (frame < PMM_FIRST_FRAME || frame >= PMM_MAX_FRAMES) {
+        return 0;
+    }
+
+    if (!bit_is_set(managed_bitmap, frame) ||
+        !bit_is_set(used_bitmap, frame)) {
+        return 0;
+    }
+
+    bit_clear(used_bitmap, frame);
+    ++free_frames;
+    if (frame < allocation_hint) {
+        allocation_hint = frame;
+    }
+    return 1;
+}
+
+int pmm_self_test(void)
+{
+    u32 before = free_frames;
+    u32 first = pmm_alloc_frame();
+    u32 second = pmm_alloc_frame();
+    u32 third = pmm_alloc_frame();
+    int valid = first != 0u && second != 0u && third != 0u &&
+                first != second && first != third && second != third;
+
+    if (first != 0u) {
+        valid = pmm_free_frame(first) && valid;
+    }
+    if (second != 0u) {
+        valid = pmm_free_frame(second) && valid;
+    }
+    if (third != 0u) {
+        valid = pmm_free_frame(third) && valid;
+    }
+
+    return valid && free_frames == before;
+}

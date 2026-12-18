@@ -30,12 +30,22 @@ if grep -q "BRIGHTOS_BOOT_ERROR" "$LOG_PATH"; then
     exit 1
 fi
 
+if ! grep -q "BRIGHTOS_PMM_OK" "$LOG_PATH"; then
+    echo "ERROR: physical memory manager did not pass its self-test." >&2
+    exit 1
+fi
+
+if grep -q "BRIGHTOS_PMM_SELFTEST_FAILED" "$LOG_PATH"; then
+    echo "ERROR: PMM allocator self-test failed." >&2
+    exit 1
+fi
+
 if grep -q "BRIGHTOS_BOOT_OK" "$LOG_PATH"; then
     if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
         echo "ERROR: QEMU exited unexpectedly after the boot marker (status: $qemu_status)." >&2
         exit 1
     fi
-    echo "QEMU boot smoke test passed (QEMU exit status: $qemu_status)."
+    echo "QEMU kernel and PMM boot test passed (QEMU exit status: $qemu_status)."
     exit 0
 fi
 
