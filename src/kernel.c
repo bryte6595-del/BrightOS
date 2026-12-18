@@ -50,6 +50,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
 
     gdt_init();
     if (!gdt_self_test()) {
+        serial_write_hex("BRIGHTOS_GDT_TSS_FAILURE_MASK=", gdt_self_test_status());
         serial_write("BRIGHTOS_GDT_TSS_FAILED\n");
         serial_write("BRIGHTOS_BOOT_ERROR\n");
         halt_forever();
