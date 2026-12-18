@@ -43,6 +43,8 @@ static u32 current_task;
 static u32 next_task_id;
 static u32 tasking_ready;
 static volatile u32 background_heartbeat;
+static u32 initial_kernel_stack;
+static u32 tss_stack_switch_count;
 
 
 static void task_bootstrap(void) __attribute__((noreturn));
@@ -80,6 +82,8 @@ void tasking_init(void)
     tasks[0].id = 0u;
     current_task = 0u;
     gdt_reset_kernel_stack();
+    initial_kernel_stack = gdt_get_kernel_stack();
+    tss_stack_switch_count = 0u;
     next_task_id = 1u;
     background_heartbeat = 0u;
     tasking_ready = 1u;
@@ -182,9 +186,16 @@ void *tasking_preempt(void *frame_pointer)
     current_task = next_task;
     if (next_task == 0u) {
         gdt_reset_kernel_stack();
+        if (gdt_get_kernel_stack() != initial_kernel_stack) {
+            return frame_pointer;
+        }
     } else {
         gdt_set_kernel_stack(tasks[next_task].kernel_stack_top);
+        if (gdt_get_kernel_stack() != tasks[next_task].kernel_stack_top) {
+            return frame_pointer;
+        }
     }
+    ++tss_stack_switch_count;
     return (void *)tasks[next_task].saved_irq_esp;
 }
 
@@ -283,7 +294,8 @@ int tasking_self_test(void)
 
     return preempt_counter_a == 20000000u &&
            preempt_counter_b == 20000000u &&
-           gdt_get_kernel_stack() != 0u;
+           gdt_get_kernel_stack() == initial_kernel_stack &&
+           tss_stack_switch_count >= 2u;
 }
 
 int tasking_start_background(void)
