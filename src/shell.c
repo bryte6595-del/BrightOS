@@ -119,7 +119,7 @@ static void shell_execute(const char *command)
 
         /* This destructive test is restricted to the 32 MiB QEMU test disk. */
         if (!ata_is_present() || ata_sector_count() != 65536u) {
-            shell_write("writetest is restricted to the 32 MiB QEMU test disk.\\n");
+            shell_write("writetest is restricted to the 32 MiB QEMU test disk.\n");
             return;
         }
 
@@ -129,7 +129,7 @@ static void shell_execute(const char *command)
 
         if (!ata_write_sector(1u, write_buffer) ||
             !ata_read_sector(1u, read_buffer)) {
-            shell_write("ATA sector write/read test failed.\\n");
+            shell_write("ATA sector write/read test failed.\n");
             return;
         }
 
@@ -141,10 +141,10 @@ static void shell_execute(const char *command)
         }
 
         if (matches) {
-            shell_write("ATA sector write/read verification passed.\\n");
-            serial_write("BRIGHTOS_ATA_WRITE_OK\\n");
+            shell_write("ATA sector write/read verification passed.\n");
+            serial_write("BRIGHTOS_ATA_WRITE_OK\n");
         } else {
-            shell_write("ATA sector verification mismatch.\\n");
+            shell_write("ATA sector verification mismatch.\n");
         }
     } else if (string_equal(command, "disk")) {
         if (ata_is_present()) {
