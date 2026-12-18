@@ -18,6 +18,8 @@ typedef unsigned char u8;
 #define PAGE_PRESENT 0x001u
 #define PAGE_WRITABLE 0x002u
 #define PAGE_USER 0x004u
+/* Reserve the upper 1 GiB for future per-process user mappings. */
+#define USER_VIRTUAL_BASE 0xC0000000u
 #define CR0_PAGING_BIT 0x80000000u
 #define CR0_WRITE_PROTECT_BIT 0x00010000u
 
@@ -124,6 +126,17 @@ int paging_map_page(u32 virtual_address, u32 physical_address, u32 flags)
         return 0;
     }
 
+    /*
+     * Never allow a user PTE to expose the low identity-mapped kernel/physical
+     * region. User mappings are restricted to the reserved upper 1 GiB.
+     * This is a guardrail, not process isolation: the active page directory
+     * is still global until address-space switching is implemented.
+     */
+    if ((flags & PAGE_USER) != 0u &&
+        virtual_address < USER_VIRTUAL_BASE) {
+        return 0;
+    }
+
     directory_index = virtual_address >> 22;
     if ((page_directory[directory_index] & PAGE_PRESENT) == 0u) {
         return 0;
@@ -199,7 +212,15 @@ int paging_self_test(void)
     *mapped_frame = 0x50414745u;
     valid = *mapped_frame == 0x50414745u;
 
-    /* Exercise an individual user PTE without entering Ring 3 yet. */
+    /*
+     * Reject user access to the low identity map, where kernel and physical
+     * memory currently live. Then exercise an upper-range user PTE without
+     * entering Ring 3 yet.
+     */
+    if (paging_map_page((u32)&page_directory[0], frame, PAGE_USER)) {
+        valid = 0;
+    }
+
     if (!paging_map_page(probe_virtual, frame, PAGE_USER) ||
         !paging_query(probe_virtual, &mapped_physical, &mapped_flags) ||
         mapped_physical != frame ||
