@@ -1,4 +1,5 @@
 #include "interrupts.h"
+#include "tasking.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -208,7 +209,7 @@ int keyboard_read_scancode(void)
     return (int)value;
 }
 
-void interrupt_dispatch(struct interrupt_registers *registers)
+struct interrupt_registers *interrupt_dispatch(struct interrupt_registers *registers)
 {
     u32 number = registers->interrupt_number;
 
@@ -218,6 +219,7 @@ void interrupt_dispatch(struct interrupt_registers *registers)
 
     if (number == 32u) {
         ++ticks;
+        registers = (struct interrupt_registers *)tasking_preempt(registers);
     } else if (number == 33u) {
         keyboard_queue_push(inb(KEYBOARD_DATA));
     }
@@ -228,6 +230,7 @@ void interrupt_dispatch(struct interrupt_registers *registers)
         }
         outb(PIC1_COMMAND, 0x20u);
     }
+    return registers;
 }
 
 void interrupts_init(void)
