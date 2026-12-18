@@ -88,7 +88,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, write NAME TEXT, run APP, uptime, clear, writetest\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, disk, ls, cat NAME, write NAME TEXT, run APP, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
