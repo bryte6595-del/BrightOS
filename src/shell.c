@@ -145,6 +145,44 @@ static void shell_execute(const char *command)
             serial_write("BRIGHTOS_ATA_WRITE_OK\n");
         } else {
             shell_write("ATA sector verification mismatch.\n");
+            return;
+        }
+
+        /*
+         * Exercise multi-sector FAT16 allocation only on the disposable
+         * 32 MiB QEMU disk. 8193 bytes forces a multi-cluster chain.
+         */
+        if (fat16_is_mounted()) {
+            static u8 fs_write_buffer[8193];
+            static u8 fs_read_buffer[8193];
+            fat16_file_t test_file;
+            u32 bytes_read = 0u;
+
+            for (index = 0u; index < 8193u; ++index) {
+                fs_write_buffer[index] = (u8)((index * 29u) ^ (index >> 3));
+                fs_read_buffer[index] = 0u;
+            }
+
+            if (!fat16_write_root_file("BIGTEST.BIN", fs_write_buffer,
+                                       8193u) ||
+                fat16_find_root("BIGTEST.BIN", &test_file) != 1 ||
+                test_file.size != 8193u ||
+                !fat16_read_file(&test_file, fs_read_buffer,
+                                 sizeof(fs_read_buffer), &bytes_read) ||
+                bytes_read != 8193u) {
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
+                return;
+            }
+
+            for (index = 0u; index < 8193u; ++index) {
+                if (fs_write_buffer[index] != fs_read_buffer[index]) {
+                    shell_write("FAT16 multi-cluster data mismatch.\n");
+                    return;
+                }
+            }
+
+            shell_write("FAT16 multi-cluster write/read verification passed.\n");
+            serial_write("BRIGHTOS_FAT16_MULTI_CLUSTER_OK\n");
         }
     } else if (string_equal(command, "disk")) {
         if (ata_is_present()) {
