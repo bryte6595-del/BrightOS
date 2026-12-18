@@ -19,6 +19,7 @@ typedef unsigned int u32;
 #define FAT16_ATTR_LONG_NAME 0x0Fu
 #define FAT16_EOC_MIN 0xFFF8u
 #define FAT16_BAD_CLUSTER 0xFFF7u
+#define FAT16_WRITE_MAX_CLUSTERS 128u
 
 static int mounted;
 static u32 sectors_per_cluster;
@@ -35,6 +36,7 @@ static u32 volume_start_lba;
 static u32 volume_sector_count;
 
 static u8 sector_buffer[FAT16_SECTOR_SIZE];
+static u16 write_clusters[FAT16_WRITE_MAX_CLUSTERS];
 
 static u16 read_u16(const u8 *bytes);
 static u32 read_u32(const u8 *bytes);
@@ -382,6 +384,211 @@ int fat16_find_root(const char *name, fat16_file_t *file)
     }
 
     return 0;
+}
+
+static int write_fat_entry(u32 cluster, u16 value)
+{
+    u32 fat_index;
+    u32 byte_offset = cluster * 2u;
+    u32 sector_index = byte_offset / FAT16_SECTOR_SIZE;
+    u32 entry_offset = byte_offset % FAT16_SECTOR_SIZE;
+
+    if (sector_index >= sectors_per_fat) {
+        return 0;
+    }
+
+    for (fat_index = 0u; fat_index < fat_count; ++fat_index) {
+        u32 relative_lba = reserved_sectors +
+                           fat_index * sectors_per_fat + sector_index;
+        u32 absolute_lba = volume_start_lba + relative_lba;
+
+        if (relative_lba >= total_sectors ||
+            !ata_read_sector(absolute_lba, sector_buffer)) {
+            return 0;
+        }
+
+        sector_buffer[entry_offset] = (u8)(value & 0xFFu);
+        sector_buffer[entry_offset + 1u] = (u8)(value >> 8);
+        if (!ata_write_sector(absolute_lba, sector_buffer)) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+int fat16_write_root_file(const char *name, const fat16_u8 *data,
+                         fat16_u32 size)
+{
+    u8 short_name[11];
+    fat16_file_t existing_file;
+    u32 cluster_bytes;
+    u32 required_clusters;
+    u32 found_clusters = 0u;
+    u32 cluster;
+    u32 sector_index;
+    u32 slot_lba = 0u;
+    u32 slot_offset = 0u;
+    u32 data_offset = 0u;
+    u32 remaining = size;
+    int slot_found = 0;
+    int existing;
+    u32 index;
+
+    if (!mounted || name == (const char *)0 ||
+        (size != 0u && data == (const fat16_u8 *)0) ||
+        !make_short_name(name, short_name)) {
+        return 0;
+    }
+
+    for (index = 0u; index < 11u; ++index) {
+        u8 character = short_name[index];
+        if (character != (u8)' ' &&
+            !((character >= (u8)'A' && character <= (u8)'Z') ||
+              (character >= (u8)'0' && character <= (u8)'9') ||
+              character == (u8)'_' || character == (u8)'-')) {
+            return 0;
+        }
+    }
+
+    existing = fat16_find_root(name, &existing_file);
+    if (existing != 0) {
+        return 0; /* v1 creates new files only; it never truncates existing data. */
+    }
+
+    /* Locate a free root-directory entry, respecting the BPB entry count. */
+    for (sector_index = 0u; sector_index < root_dir_sectors && !slot_found;
+         ++sector_index) {
+        u32 entry_index;
+
+        if (!ata_read_sector(volume_start_lba + first_root_sector +
+                             sector_index, sector_buffer)) {
+            return 0;
+        }
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            u32 absolute_entry = sector_index *
+                                 (FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE) +
+                                 entry_index;
+            const u8 *entry =
+                &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+
+            if (absolute_entry >= root_entry_count) {
+                break;
+            }
+            if (entry[0] == FAT16_END_OF_DIR || entry[0] == FAT16_DELETED) {
+                slot_lba = volume_start_lba + first_root_sector + sector_index;
+                slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
+                slot_found = 1;
+                break;
+            }
+        }
+    }
+
+    if (!slot_found) {
+        return 0;
+    }
+
+    cluster_bytes = sectors_per_cluster * FAT16_SECTOR_SIZE;
+    required_clusters = size == 0u ? 0u :
+                        (size + cluster_bytes - 1u) / cluster_bytes;
+    if (required_clusters > FAT16_WRITE_MAX_CLUSTERS) {
+        return 0;
+    }
+
+    /* Find the complete cluster set before changing on-disk metadata. */
+    for (cluster = 2u; cluster < cluster_count + 2u &&
+         found_clusters < required_clusters; ++cluster) {
+        u16 current_value;
+        if (!read_fat_entry(cluster, &current_value)) {
+            return 0;
+        }
+        if (current_value == 0u) {
+            write_clusters[found_clusters++] = (u16)cluster;
+        }
+    }
+    if (found_clusters != required_clusters) {
+        return 0;
+    }
+
+    /* Write data first. Unreferenced data in free clusters is harmless. */
+    for (index = 0u; index < required_clusters; ++index) {
+        u32 sector_in_cluster;
+        for (sector_in_cluster = 0u;
+             sector_in_cluster < sectors_per_cluster;
+             ++sector_in_cluster) {
+            u32 lba = first_data_sector +
+                      ((u32)write_clusters[index] - 2u) *
+                          sectors_per_cluster +
+                      sector_in_cluster;
+            u32 copy_count = remaining < FAT16_SECTOR_SIZE ?
+                             remaining : FAT16_SECTOR_SIZE;
+            u32 byte_index;
+
+            if (lba >= total_sectors) {
+                return 0;
+            }
+            for (byte_index = 0u; byte_index < FAT16_SECTOR_SIZE; ++byte_index) {
+                sector_buffer[byte_index] = 0u;
+            }
+            for (byte_index = 0u; byte_index < copy_count; ++byte_index) {
+                sector_buffer[byte_index] = data[data_offset + byte_index];
+            }
+            if (!ata_write_sector(volume_start_lba + lba, sector_buffer)) {
+                return 0;
+            }
+            data_offset += copy_count;
+            remaining -= copy_count;
+        }
+    }
+
+    /* Link clusters in every FAT copy. Roll back best-effort on failure. */
+    for (index = 0u; index < required_clusters; ++index) {
+        u16 next = index + 1u < required_clusters ?
+                   write_clusters[index + 1u] : FAT16_EOC_MIN;
+        if (!write_fat_entry(write_clusters[index], next)) {
+            u32 rollback;
+            for (rollback = 0u; rollback <= index; ++rollback) {
+                (void)write_fat_entry(write_clusters[rollback], 0u);
+            }
+            return 0;
+        }
+    }
+
+    /* Publish the directory entry last so partial data is not visible. */
+    if (!ata_read_sector(slot_lba, sector_buffer)) {
+        for (index = 0u; index < required_clusters; ++index) {
+            (void)write_fat_entry(write_clusters[index], 0u);
+        }
+        return 0;
+    }
+
+    for (index = 0u; index < FAT16_ROOT_ENTRY_SIZE; ++index) {
+        sector_buffer[slot_offset + index] = 0u;
+    }
+    for (index = 0u; index < 11u; ++index) {
+        sector_buffer[slot_offset + index] = short_name[index];
+    }
+    sector_buffer[slot_offset + 11u] = 0x20u; /* Archive attribute. */
+    if (required_clusters != 0u) {
+        sector_buffer[slot_offset + 26u] = (u8)(write_clusters[0] & 0xFFu);
+        sector_buffer[slot_offset + 27u] = (u8)(write_clusters[0] >> 8);
+    }
+    sector_buffer[slot_offset + 28u] = (u8)(size & 0xFFu);
+    sector_buffer[slot_offset + 29u] = (u8)((size >> 8) & 0xFFu);
+    sector_buffer[slot_offset + 30u] = (u8)((size >> 16) & 0xFFu);
+    sector_buffer[slot_offset + 31u] = (u8)((size >> 24) & 0xFFu);
+
+    if (!ata_write_sector(slot_lba, sector_buffer)) {
+        for (index = 0u; index < required_clusters; ++index) {
+            (void)write_fat_entry(write_clusters[index], 0u);
+        }
+        return 0;
+    }
+
+    return 1;
 }
 
 int fat16_read_file(const fat16_file_t *file, fat16_u8 *buffer,
