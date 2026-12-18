@@ -6,9 +6,9 @@ BrightOS is an original operating-system project targeting legacy x86 PCs.
 
 BrightOS boots a 32-bit x86 kernel through legacy BIOS, installs its own GDT with Ring 3 code/data descriptors and a loaded TSS, plus an IDT with a DPL 3 syscall gate, parses the Multiboot memory map, manages 4 KiB physical frames, enables 4 KiB identity paging with supervisor-only mappings and read-only kernel text, handles CPU exceptions, remaps the PIC, runs a 100 Hz PIT timer, receives keyboard IRQs, translates basic PS/2 keyboard input, and provides an interactive VGA text shell.
 
-The kernel includes an early bounded 64 KiB heap, a read-only primary-master ATA PIO driver, a FAT16 root-directory reader, and a timer-preemptive kernel-task scheduler with cooperative yield support. It now also has the first BRX bytecode application loader and interpreter, plus a source assembler at `tools/brxasm.py`.
+The kernel includes an early bounded 64 KiB heap, a read-only primary-master ATA PIO driver, a FAT16 root-directory reader, and a timer-preemptive scheduler. It now supports separate address spaces, Ring 3 tasks, TSS kernel-stack switching, and a small syscall ABI (`GET_TICKS`, `YIELD`, `EXIT`, and bounded `WRITE`). User pointers passed to `WRITE` are checked page by page and copied into a kernel buffer. User-mode exceptions terminate the current user task rather than halting the kernel. The BRX bytecode loader and interpreter remain kernel-hosted, with a source assembler at `tools/brxasm.py`.
 
-The shell supports `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `ls`, `cat NAME`, `run APP`, `uptime`, and `clear`. GitHub Actions boots the ISO with a FAT16 test disk, injects virtual keyboard commands, and verifies that a text file can be read and a BRX application can run.
+The shell supports `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `ls`, `cat NAME`, `run APP`, `uptime`, and `clear`. GitHub Actions boots the ISO with a FAT16 test disk, injects virtual keyboard commands, verifies storage and BRX execution, and runs a Ring 3 smoke task that tests rejection of a supervisor-only pointer, a valid user-buffer write, syscall return, process exit, and scheduler/TSS stack switching.
 
 ## Project principles
 
