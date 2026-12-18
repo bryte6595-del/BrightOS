@@ -19,6 +19,7 @@ typedef unsigned int u32;
 #define TASK_STATE_READY 1u
 #define TASK_STATE_RUNNING 2u
 #define TASK_STATE_DEAD 3u
+#define TASK_STATE_BUILDING 4u
 #define TASK_NO_ADDRESS_SPACE 0xFFFFFFFFu
 #define USER_CODE_ADDRESS 0xC0000000u
 #define USER_STACK_ADDRESS 0xC0002000u
@@ -125,7 +126,9 @@ int task_create(task_entry_t entry)
     for (slot = 1u; slot < TASK_MAX_COUNT; ++slot) {
         if (tasks[slot].state == TASK_STATE_UNUSED ||
             tasks[slot].state == TASK_STATE_DEAD) {
-            u32 top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
+            u32 top;
+            tasks[slot].state = TASK_STATE_BUILDING;
+            top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
 
             top &= 0xFFFFFFF0u;
 
@@ -182,12 +185,18 @@ int task_create_user(task_u32 entry, task_u32 user_stack,
         return -1;
     }
 
+    if (!paging_space_retain(address_space_id)) {
+        return -1;
+    }
+
     for (slot = 1u; slot < TASK_MAX_COUNT; ++slot) {
         if (tasks[slot].state == TASK_STATE_UNUSED ||
             tasks[slot].state == TASK_STATE_DEAD) {
-            u32 top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
+            u32 top;
             struct task_user_interrupt_frame *frame;
 
+            tasks[slot].state = TASK_STATE_BUILDING;
+            top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
             top &= 0xFFFFFFF0u;
             frame = (struct task_user_interrupt_frame *)
                     (top - (u32)sizeof(struct task_user_interrupt_frame));
@@ -214,6 +223,7 @@ int task_create_user(task_u32 entry, task_u32 user_stack,
         }
     }
 
+    (void)paging_space_release(address_space_id);
     return -1;
 }
 
@@ -222,6 +232,7 @@ void tasking_terminate_current(void)
     if (current_task != 0u && tasks[current_task].is_user != 0u &&
         tasks[current_task].state == TASK_STATE_RUNNING) {
         tasks[current_task].state = TASK_STATE_DEAD;
+        (void)paging_space_release((int)tasks[current_task].address_space_id);
         ++user_exit_count;
     }
 }
@@ -231,6 +242,7 @@ void tasking_user_fault_current(void)
     if (current_task != 0u && tasks[current_task].is_user != 0u &&
         tasks[current_task].state == TASK_STATE_RUNNING) {
         tasks[current_task].state = TASK_STATE_DEAD;
+        (void)paging_space_release((int)tasks[current_task].address_space_id);
         ++user_exit_count;
         ++user_fault_count;
     }
@@ -495,6 +507,11 @@ int tasking_self_test(void)
             (void)paging_space_destroy(space_id);
             (void)pmm_free_frame(code_frame);
             (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        /* A queued/running user task owns a reference to its address space. */
+        if (paging_space_destroy(space_id)) {
             return 0;
         }
 
