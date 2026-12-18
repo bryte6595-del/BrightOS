@@ -1,8 +1,21 @@
 #ifndef BRIGHTOS_PAGING_H
 #define BRIGHTOS_PAGING_H
 
+typedef unsigned int paging_u32;
+
+#define PAGING_FLAG_PRESENT  0x001u
+#define PAGING_FLAG_WRITABLE 0x002u
+#define PAGING_FLAG_USER     0x004u
+
 int paging_init(void);
 int paging_is_enabled(void);
+int paging_query(paging_u32 virtual_address,
+                 paging_u32 *physical_address,
+                 paging_u32 *flags);
+int paging_map_page(paging_u32 virtual_address,
+                    paging_u32 physical_address,
+                    paging_u32 flags);
+int paging_unmap_page(paging_u32 virtual_address);
 int paging_self_test(void);
 
 #endif
