@@ -2,21 +2,19 @@
 
 ## Current architecture
 
-The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a six-entry GDT containing kernel and user code/data descriptors plus a 32-bit TSS, and a 256-entry IDT. The TSS supplies a dedicated kernel stack for future privilege transitions. IDT vector 0x80 is a DPL 3 interrupt gate with a minimal register-only syscall ABI (`GET_TICKS`, `YIELD`); pointer-taking calls are deliberately absent until user-memory validation exists. The dispatcher currently has an in-kernel self-test only; no Ring 3 code is launched. CPU exceptions are reported to the serial console and halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
+The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a six-entry GDT containing kernel and user code/data descriptors plus a 32-bit TSS, and a 256-entry IDT. Ring 3 tasks can enter through the DPL 3 syscall gate at vector 0x80. The initial ABI provides GET_TICKS, YIELD, EXIT, and bounded WRITE; WRITE validates user mappings and copies at most 128 bytes into a kernel buffer. The scheduler switches address spaces and TSS esp0 with the selected task. User-mode exceptions terminate the offending user task; kernel exceptions still halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
 
 The linker creates separate executable/read-only and writable load segments. The build rejects unresolved symbols and writable/executable ELF load segments.
 
 ## Privilege-transition groundwork
 
-The GDT now contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` points to a dedicated transition stack and can be updated when a process is scheduled. The syscall entry is vector `0x80`, exposed at DPL 3, and returns values through EAX. Current calls are `GET_TICKS` and `YIELD`; unknown calls return `0xFFFFFFFF`. The syscall dispatcher self-test invokes the handler from kernel mode. This is scaffolding, not a completed user-mode security boundary.
-
-Ring 3 execution is intentionally blocked until the paging subsystem uses 4 KiB page tables with supervisor-only kernel mappings and explicitly validated user pages. The current 4 MiB identity map does not provide safe per-process memory protection.
+The GDT contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` is updated on task switches: user tasks receive their own kernel-stack top, while the kernel task restores the dedicated privilege stack. Vector `0x80` is a DPL 3 interrupt gate. The ABI returns values through EAX and currently supports `GET_TICKS`, `YIELD`, `EXIT`, and `WRITE`. The QEMU Ring 3 smoke task validates a rejected supervisor-only buffer, a valid user buffer, a syscall return, and process exit. This is an early user-mode milestone, not a general process runtime.
 
 ## Physical memory manager and paging
 
 The physical memory manager reads the Multiboot memory map, tracks 4 KiB frames below 4 GiB, excludes low memory and the kernel/bootloader data, and provides single-frame allocation and release functions.
 
-The paging bootstrap builds 1024 page tables containing 1,048,576 4 KiB identity PTEs. PDEs permit per-PTE user permissions, but every default PTE is supervisor-only. Page zero is unmapped. Kernel text and rodata are marked read-only, and CR0.WP makes that protection apply to supervisor writes. The API supports page query, map, and unmap operations with per-page writable/user flags. The self-test checks kernel text/data permissions, physical identity translation, mapping/unmapping, and a user-marked PTE without entering Ring 3. This is not yet a per-process address-space implementation.
+The kernel template uses 1024 page tables containing 1,048,576 4 KiB identity PTEs. PDEs permit per-PTE user permissions, but default PTEs are supervisor-only. Page zero is unmapped. Kernel text and rodata are read-only, and CR0.WP enforces that for supervisor writes. Up to four process page directories can be created; supervisor identity mappings are shared and upper-half user page tables are copied privately on demand. The upper 1 GiB is reserved for user mappings. QEMU tests verify cross-address-space isolation and a real Ring 3 entry/exit. The static kernel template still costs about 4 MiB of page-table memory; sparse kernel page tables are a future optimization.
 
 ## Kernel heap
 
@@ -26,13 +24,13 @@ An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, firs
 
 The kernel has a round-robin scheduler with up to four kernel tasks and separate 4 KiB stacks. IRQ0 at 100 Hz saves the interrupted register frame and selects another runnable task; the ISR epilogue restores that task through IRET. `task_yield()` invokes software interrupt vector 48, which uses the same saved-frame scheduler path without acknowledging a PIC IRQ. Task exit, dead-slot reuse, and task counters are supported. The boot-time self-test first checks cooperative handoff, then runs two CPU-bound workers that deliberately never yield and verifies both complete. A background task increments a heartbeat; the shell exposes task count/current ID/heartbeat.
 
-This is preemptive kernel-thread scheduling, not process scheduling. All tasks share one address space and privilege level. The fixed task table has four slots, stacks are statically allocated, and there is no user mode, process isolation, per-task address space, locking API, or priority scheduler. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
+The fixed task table has four slots and statically allocated 4 KiB kernel stacks. Kernel tasks share the kernel page directory; user tasks select a private address space and TSS kernel stack on every context switch. A built-in QEMU test enters Ring 3, exercises the syscall gate, and exits back to the kernel task. This is not yet a general process loader, resource manager, or priority scheduler. There is no locking API. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
 
 ## ATA and FAT16 storage
 
 The primary-master ATA driver uses LBA28 PIO reads with bounded polling waits and checks the IDENTIFY sector count. It is read-only and does not issue disk write commands.
 
-The FAT16 reader validates the BPB and volume signature, checks the FAT16 cluster-count range and FAT capacity, lists regular files in the root directory, resolves 8.3 filenames case-insensitively, follows FAT cluster chains, and reads file contents. It does not write, create, delete, or modify files, and does not support subdirectories, FAT12, FAT32, long filenames, or partition-table parsing.
+The FAT16 reader validates the BPB and volume signature, discovers primary FAT16 partitions in an MBR (types 0x04, 0x06, and 0x0E), and also accepts a superfloppy volume. It checks the FAT16 cluster-count range and FAT capacity, lists regular files in the root directory, resolves 8.3 filenames case-insensitively, follows FAT cluster chains, and reads file contents. It remains read-only and does not support subdirectories, FAT12, FAT32, long filenames, extended/logical partitions, or partition writes.
 
 ## BRX application runtime
 
@@ -80,15 +78,17 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 5. GRUB recognizes the Multiboot v1 header.
 6. GRUB creates a non-empty bootable ISO.
 7. QEMU boots the ISO with a separate FAT16 test disk.
-8. The serial log must contain PMM, heap, paging, ATA, FAT16, tasking, BRX app, timer, keyboard and shell success markers, including the contents of the test file and BRX application output.
+8. The serial log must contain PMM, heap, paging, address-space, syscall, Ring 3, TSS stack-switch, ATA, MBR/FAT16, tasking, BRX app, timer, keyboard and shell success markers, including the contents of the test file and BRX application output.
 
 ## Known limitations and next breakpoints
 
-- Ring 3 execution and process isolation are not enabled yet; the 4 MiB identity map is not suitable for safely running untrusted user code.
+- Ring 3 is only smoke-tested with a tiny built-in task; there is no general native executable loader or production process lifecycle.
 - BRX runs in a kernel interpreter, not a user-mode sandbox.
-- No per-process virtual address spaces, actual Ring 3 execution, validated user buffers, or page-backed heap.
+- The fixed four-task limit remains; arbitrary user mapping ownership and automatic resource reclamation are incomplete.
+- The initial syscall ABI is deliberately small; WRITE is limited to 128 bytes.
+- The 4 MiB static identity page-table template is memory-heavy.
 - ATA supports only the primary-master LBA28 PIO interface and reads only.
-- FAT16 support is root-directory-only, read-only and 8.3-only.
+- FAT16 support is root-directory-only, read-only and 8.3-only; only primary MBR FAT16 partitions and superfloppy volumes are recognized.
 - No network stack or graphics driver beyond VGA text output.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
