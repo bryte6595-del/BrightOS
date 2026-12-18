@@ -42,7 +42,7 @@ BRX programs currently run in the kernel interpreter. They are not native x86 bi
 
 ## Text console and shell
 
-The VGA text console maintains a cursor, handles newlines, backspace, tabs, and scrolling. The PS/2 keyboard IRQ stores scancodes in a bounded ring buffer; the keyboard layer handles basic set-1 key translation, shift and caps lock. The shell supports:
+The console uses a Multiboot 800x600x32 RGB framebuffer when GRUB provides one, with a built-in 5x7 bitmap font, dark header strip, text rendering, clearing, and scrolling. The VBE mode-info block supplies RGB masks when the Multiboot RGB union is incomplete; a common xRGB layout is the fallback. VGA text output remains available as a fallback. The PS/2 keyboard IRQ stores scancodes in a bounded ring buffer; the keyboard layer handles basic set-1 key translation, shift and caps lock. The shell supports:
 
 - `help`
 - `about`
@@ -78,7 +78,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 5. GRUB recognizes the Multiboot v1 header.
 6. GRUB creates a non-empty bootable ISO.
 7. QEMU boots the ISO with a separate FAT16 test disk.
-8. The serial log must contain PMM, heap, paging, address-space, syscall, Ring 3, TSS stack-switch, ATA, MBR/FAT16, tasking, BRX app, timer, keyboard and shell success markers, including the contents of the test file and BRX application output.
+8. The serial log must contain framebuffer, PMM, heap, paging, address-space, syscall, Ring 3, TSS stack-switch, ATA read/write, MBR/FAT16 file and directory operations, tasking, BRX app, timer, keyboard and shell success markers, including the contents of the created file and BRX application output.
 
 ## Known limitations and next breakpoints
 
@@ -89,7 +89,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 - The 4 MiB static identity page-table template is memory-heavy.
 - ATA supports only the primary-master LBA28 PIO interface and single-sector operations; no DMA, interrupts, or secondary channel.
 - FAT16 supports root 8.3 files, basic file creation, empty root subdirectories and directory listing only; no nested file creation, overwrite/delete, FAT32, long names, journaling, or extended partitions.
-- No network stack or graphics driver beyond VGA text output. BRPKG host tooling exists, but the kernel package installer is not implemented; BRLIB/BRTHEME are specifications only.
+- Graphics support is a framebuffer text console only; no compositor, window manager, mouse pointer, accelerated drawing, or desktop applications yet. No network stack. BRPKG host tooling exists, but the kernel package installer is not implemented; BRLIB/BRTHEME are specifications only.
 - The allocator currently tracks only the first 4 GiB of physical address space.
 - Keyboard translation is basic and does not yet support a full international layout or all modifier combinations.
 - QEMU is the first validation target. Real BIOS firmware, USB boot behavior, and E6510 hardware remain unverified.
