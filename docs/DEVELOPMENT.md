@@ -8,7 +8,7 @@ The linker creates separate executable/read-only and writable load segments. The
 
 ## Privilege-transition groundwork
 
-The GDT contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` is updated on task switches: user tasks receive their own kernel-stack top, while the kernel task restores the dedicated privilege stack. Vector `0x80` is a DPL 3 interrupt gate. The ABI returns values through EAX and currently supports `GET_TICKS`, `YIELD`, `EXIT`, and `WRITE`. The QEMU Ring 3 smoke task validates a rejected supervisor-only buffer, a valid user buffer, a syscall return, and process exit. This is an early user-mode milestone, not a general process runtime.
+The GDT contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` is updated on task switches: user tasks receive their own kernel-stack top, while the kernel task restores the dedicated privilege stack. Vector `0x80` is a DPL 3 interrupt gate. The ABI returns values through EAX and currently supports `GET_TICKS`, `YIELD`, `EXIT`, and `WRITE`. The QEMU Ring 3 tests run two user tasks concurrently in one address space, reject writable executable entry pages and misaligned user stacks, validate rejected supervisor-only and cross-page buffers, verify a valid syscall write, and deliberately trigger a user write-protection fault. The faulting task is terminated, its address-space reference is released, and the kernel continues. This is an early user-mode milestone, not a general process runtime.
 
 ## Physical memory manager and paging
 

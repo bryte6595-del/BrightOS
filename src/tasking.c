@@ -9,6 +9,7 @@
 #include "gdt.h"
 #include "paging.h"
 #include "pmm.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -544,6 +545,7 @@ int tasking_self_test(void)
             return 0;
         }
     }
+    serial_write("BRIGHTOS_RING3_MULTI_TASK_OK\n");
 
     /* A Ring 3 write to a read-only code page must kill only that task. */
     {
@@ -603,6 +605,7 @@ int tasking_self_test(void)
             return 0;
         }
     }
+    serial_write("BRIGHTOS_USER_FAULT_RECOVERY_OK\n");
 
     return 1;
 }
