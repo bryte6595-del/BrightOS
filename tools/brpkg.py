@@ -190,14 +190,24 @@ def extract_package(package_path: pathlib.Path, destination: pathlib.Path,
 
     for entry in document["files"]:
         relative = safe_package_path(entry["path"])
-        target = destination.joinpath(*relative.parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.parent.resolve().is_relative_to(root):
-            raise ValueError(f"extraction path escapes destination: {entry['path']}")
+        parent = root
+        for component in relative.parts[:-1]:
+            parent = parent / component
+            if parent.is_symlink():
+                raise ValueError(f"refusing to traverse symbolic link: {entry['path']}")
+            if parent.exists() and not parent.is_dir():
+                raise ValueError(f"package parent is not a directory: {entry['path']}")
+            parent.mkdir(exist_ok=True)
+            if not parent.resolve().is_relative_to(root):
+                raise ValueError(f"extraction path escapes destination: {entry['path']}")
+
+        target = parent / relative.parts[-1]
         if target.is_symlink():
             raise ValueError(f"refusing to replace symbolic link: {entry['path']}")
         if target.exists() and not overwrite:
             raise ValueError(f"refusing to overwrite existing file: {entry['path']}")
+        if target.exists() and not target.is_file():
+            raise ValueError(f"package target is not a regular file: {entry['path']}")
         offset = entry["offset"]
         size = entry["size"]
         target.write_bytes(payload[offset:offset + size])
@@ -226,7 +236,7 @@ def self_test() -> None:
         installed = root / "installed"
         extract_package(package, installed)
         assert (installed / "apps" / "hello.brx").read_bytes() == b"BRX1-test-payload"
-        assert (installed / "README.txt").read_text(encoding="utf-8") == "BrightOS package test\\n"
+        assert (installed / "README.txt").read_text(encoding="utf-8") == "BrightOS package test\n"
         try:
             extract_package(package, installed)
         except ValueError:
