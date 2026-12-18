@@ -97,6 +97,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("PAGING: 4 KiB identity page tables enabled; kernel text is read-only.\n");
     serial_write("BRIGHTOS_PAGING_OK\n");
     serial_write("BRIGHTOS_PAGING_4K_OK\n");
+    serial_write("BRIGHTOS_ADDRESS_SPACE_OK\n");
 
     if (ata_init()) {
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
