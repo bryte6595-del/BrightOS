@@ -594,6 +594,294 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
     return 1;
 }
 
+int fat16_create_root_directory(const char *name)
+{
+    u8 short_name[11];
+    u32 slot_lba = 0u;
+    u32 slot_offset = 0u;
+    u32 slot_sector_index;
+    u32 new_cluster = 0u;
+    u32 index;
+    int slot_found = 0;
+
+    if (!mounted || name == (const char *)0 ||
+        !make_short_name(name, short_name)) {
+        return 0;
+    }
+
+    for (index = 0u; index < 11u; ++index) {
+        u8 character = short_name[index];
+        if (character != (u8)' ' &&
+            !((character >= (u8)'A' && character <= (u8)'Z') ||
+              (character >= (u8)'0' && character <= (u8)'9') ||
+              character == (u8)'_' || character == (u8)'-')) {
+            return 0;
+        }
+    }
+
+    /* Find a free root slot and reject duplicate file or directory names. */
+    for (slot_sector_index = 0u;
+         slot_sector_index < root_dir_sectors && !slot_found;
+         ++slot_sector_index) {
+        u32 entry_index;
+
+        if (!ata_read_sector(volume_start_lba + first_root_sector +
+                             slot_sector_index, sector_buffer)) {
+            return 0;
+        }
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            u32 absolute_entry = slot_sector_index *
+                                 (FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE) +
+                                 entry_index;
+            const u8 *entry =
+                &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+
+            if (absolute_entry >= root_entry_count) {
+                break;
+            }
+            if (entry[0] == FAT16_END_OF_DIR || entry[0] == FAT16_DELETED) {
+                slot_lba = volume_start_lba + first_root_sector +
+                           slot_sector_index;
+                slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
+                slot_found = 1;
+                break;
+            }
+
+            if (entry[11] != FAT16_ATTR_LONG_NAME) {
+                int matches = 1;
+                for (index = 0u; index < 11u; ++index) {
+                    if (entry[index] != short_name[index]) {
+                        matches = 0;
+                        break;
+                    }
+                }
+                if (matches) {
+                    return 0;
+                }
+            }
+        }
+    }
+
+    if (!slot_found) {
+        return 0;
+    }
+
+    /* Allocate one free cluster for the new directory. */
+    for (index = 2u; index < cluster_count + 2u; ++index) {
+        u16 value;
+        if (!read_fat_entry(index, &value)) {
+            return 0;
+        }
+        if (value == 0u) {
+            new_cluster = index;
+            break;
+        }
+    }
+    if (new_cluster == 0u) {
+        return 0;
+    }
+
+    /* Initialize '.' and '..' in the first sector; clear the whole cluster. */
+    {
+        u32 sector_in_cluster;
+        for (sector_in_cluster = 0u;
+             sector_in_cluster < sectors_per_cluster;
+             ++sector_in_cluster) {
+            u32 byte_index;
+            u32 lba = first_data_sector +
+                      (new_cluster - 2u) * sectors_per_cluster +
+                      sector_in_cluster;
+
+            for (byte_index = 0u; byte_index < FAT16_SECTOR_SIZE; ++byte_index) {
+                sector_buffer[byte_index] = 0u;
+            }
+
+            if (sector_in_cluster == 0u) {
+                u32 entry_offset;
+                sector_buffer[0] = (u8)'.';
+                sector_buffer[11] = FAT16_ATTR_DIRECTORY;
+                sector_buffer[26] = (u8)(new_cluster & 0xFFu);
+                sector_buffer[27] = (u8)(new_cluster >> 8);
+
+                entry_offset = FAT16_ROOT_ENTRY_SIZE;
+                sector_buffer[entry_offset] = (u8)'.';
+                sector_buffer[entry_offset + 1u] = (u8)'.';
+                sector_buffer[entry_offset + 11u] = FAT16_ATTR_DIRECTORY;
+                /* Parent is the FAT16 root directory, represented by cluster 0. */
+            }
+
+            if (lba >= total_sectors ||
+                !ata_write_sector(volume_start_lba + lba, sector_buffer)) {
+                return 0;
+            }
+        }
+    }
+
+    if (!write_fat_entry(new_cluster, FAT16_EOC_MIN) ||
+        !ata_read_sector(slot_lba, sector_buffer)) {
+        (void)write_fat_entry(new_cluster, 0u);
+        return 0;
+    }
+
+    for (index = 0u; index < FAT16_ROOT_ENTRY_SIZE; ++index) {
+        sector_buffer[slot_offset + index] = 0u;
+    }
+    for (index = 0u; index < 11u; ++index) {
+        sector_buffer[slot_offset + index] = short_name[index];
+    }
+    sector_buffer[slot_offset + 11u] = FAT16_ATTR_DIRECTORY;
+    sector_buffer[slot_offset + 26u] = (u8)(new_cluster & 0xFFu);
+    sector_buffer[slot_offset + 27u] = (u8)(new_cluster >> 8);
+
+    if (!ata_write_sector(slot_lba, sector_buffer)) {
+        (void)write_fat_entry(new_cluster, 0u);
+        return 0;
+    }
+
+    return 1;
+}
+
+int fat16_list_directory(const char *name, char *output, fat16_u32 capacity)
+{
+    u8 short_name[11];
+    u32 directory_cluster = 0u;
+    u32 root_sector_index;
+    u32 length = 0u;
+    u32 chain_steps = 0u;
+    int found = 0;
+    int entry_count = 0;
+
+    if (!mounted || name == (const char *)0 ||
+        output == (char *)0 || capacity == 0u ||
+        !make_short_name(name, short_name)) {
+        return -1;
+    }
+
+    output[0] = '\0';
+
+    for (root_sector_index = 0u;
+         root_sector_index < root_dir_sectors && !found;
+         ++root_sector_index) {
+        u32 entry_index;
+        if (!ata_read_sector(volume_start_lba + first_root_sector +
+                             root_sector_index, sector_buffer)) {
+            return -1;
+        }
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            u32 absolute_entry = root_sector_index *
+                                 (FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE) +
+                                 entry_index;
+            const u8 *entry =
+                &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+            u32 index;
+            int matches = 1;
+
+            if (absolute_entry >= root_entry_count ||
+                entry[0] == FAT16_END_OF_DIR) {
+                break;
+            }
+            if (entry[0] == FAT16_DELETED ||
+                entry[11] == FAT16_ATTR_LONG_NAME ||
+                (entry[11] & FAT16_ATTR_DIRECTORY) == 0u) {
+                continue;
+            }
+
+            for (index = 0u; index < 11u; ++index) {
+                if (entry[index] != short_name[index]) {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (matches) {
+                directory_cluster = read_u16(&entry[26]);
+                found = 1;
+                break;
+            }
+        }
+    }
+
+    if (!found || directory_cluster < 2u ||
+        directory_cluster >= cluster_count + 2u) {
+        return found ? -1 : 0;
+    }
+
+    while (chain_steps++ < cluster_count) {
+        u32 sector_in_cluster;
+        for (sector_in_cluster = 0u;
+             sector_in_cluster < sectors_per_cluster;
+             ++sector_in_cluster) {
+            u32 entry_index;
+            u32 lba = first_data_sector +
+                      (directory_cluster - 2u) * sectors_per_cluster +
+                      sector_in_cluster;
+
+            if (lba >= total_sectors ||
+                !ata_read_sector(volume_start_lba + lba, sector_buffer)) {
+                return -1;
+            }
+
+            for (entry_index = 0u;
+                 entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+                 ++entry_index) {
+                const u8 *entry =
+                    &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+                char entry_name[13];
+                u32 name_index;
+
+                if (entry[0] == FAT16_END_OF_DIR) {
+                    return entry_count;
+                }
+                if (entry[0] == FAT16_DELETED || entry[0] == (u8)'.' ||
+                    entry[11] == FAT16_ATTR_LONG_NAME ||
+                    (entry[11] & FAT16_ATTR_VOLUME) != 0u) {
+                    continue;
+                }
+
+                format_name(entry, entry_name);
+                for (name_index = 0u; entry_name[name_index] != '\0';
+                     ++name_index) {
+                    if (!append_char(output, capacity, &length,
+                                     entry_name[name_index])) {
+                        return -1;
+                    }
+                }
+                if ((entry[11] & FAT16_ATTR_DIRECTORY) != 0u &&
+                    !append_char(output, capacity, &length, '/')) {
+                    return -1;
+                }
+                if (!append_char(output, capacity, &length, '\n')) {
+                    return -1;
+                }
+                ++entry_count;
+            }
+        }
+
+        {
+            u16 next_cluster;
+            if (!read_fat_entry(directory_cluster, &next_cluster) ||
+                next_cluster == FAT16_BAD_CLUSTER ||
+                next_cluster < 2u) {
+                return -1;
+            }
+            if (next_cluster >= FAT16_EOC_MIN) {
+                return entry_count;
+            }
+            if (next_cluster >= cluster_count + 2u) {
+                return -1;
+            }
+            directory_cluster = next_cluster;
+        }
+    }
+
+    return -1;
+}
+
 int fat16_read_file(const fat16_file_t *file, fat16_u8 *buffer,
                     fat16_u32 capacity, fat16_u32 *bytes_read)
 {
