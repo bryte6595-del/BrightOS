@@ -18,12 +18,32 @@ test -s "$ISO_PATH" || {
     exit 1
 }
 
-dd if=/dev/zero of="$DISK_PATH" bs=1M count=16 status=none
-mkfs.fat -F 16 -n BRIGHTOS "$DISK_PATH" >/dev/null
-printf 'BrightOS FAT16 storage test passed.\n' > build/hello
-mcopy -i "$DISK_PATH" build/hello ::hello
+dd if=/dev/zero of="$DISK_PATH" bs=1M count=32 status=none
+mkfs.fat -F 16 -n BRIGHTOS --offset=2048 "$DISK_PATH" >/dev/null
+python3 - "$DISK_PATH" <<'PY'
+import pathlib
+import sys
+
+image = pathlib.Path(sys.argv[1])
+sectors = image.stat().st_size // 512
+start = 2048
+count = sectors - start
+mbr = bytearray(512)
+entry = bytearray(16)
+entry[4] = 0x06
+entry[8:12] = start.to_bytes(4, "little")
+entry[12:16] = count.to_bytes(4, "little")
+mbr[446:462] = entry
+mbr[510:512] = b"\x55\xaa"
+with image.open("r+b") as disk:
+    disk.seek(0)
+    disk.write(mbr)
+PY
+IMAGE_OFFSET=$((2048 * 512))
+printf 'BrightOS FAT16 partition test passed.\n' > build/hello
+mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello ::hello
 python3 tools/brxasm.py apps/hello.brs build/hello.brx
-mcopy -i "$DISK_PATH" build/hello.brx ::hello.brx
+mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.brx ::hello.brx
 
 send_text() {
     local text="$1"
@@ -74,7 +94,7 @@ for marker in BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_H
 done
 
 if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active." "$LOG_PATH" ||
-   ! grep -q "BrightOS FAT16 storage test passed." "$LOG_PATH" ||
+   ! grep -q "BrightOS FAT16 partition test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH" ||\
    ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH"; then
     echo "ERROR: FAT16 text file or BRX application output was not read correctly." >&2
