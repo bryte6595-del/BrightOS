@@ -34,8 +34,24 @@ static u32 page_tables[PAGE_DIRECTORY_ENTRIES][PAGE_TABLE_ENTRIES]
 struct paging_space {
     u32 directory_frame;
     u32 private_tables[PAGE_DIRECTORY_ENTRIES - USER_DIRECTORY_FIRST];
+    u32 references;
     u32 used;
 };
+
+static u32 paging_irq_save(void)
+{
+    u32 flags;
+    __asm__ volatile ("pushfl; popl %0; cli"
+                      : "=r"(flags) : : "memory");
+    return flags;
+}
+
+static void paging_irq_restore(u32 flags)
+{
+    if ((flags & 0x200u) != 0u) {
+        __asm__ volatile ("sti" : : : "memory");
+    }
+}
 
 static struct paging_space spaces[PAGING_SPACE_MAX];
 static u32 active_space = 0xFFFFFFFFu;
@@ -135,6 +151,7 @@ int paging_space_create(void)
                 directory[index] = page_directory[index];
             }
             spaces[slot].directory_frame = frame;
+            spaces[slot].references = 0u;
             for (index = 0u;
                  index < PAGE_DIRECTORY_ENTRIES - USER_DIRECTORY_FIRST;
                  ++index) {
@@ -148,13 +165,48 @@ int paging_space_create(void)
     return -1;
 }
 
+int paging_space_retain(int space_id)
+{
+    u32 interrupt_flags = paging_irq_save();
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u ||
+        spaces[(u32)space_id].references == 0xFFFFFFFFu) {
+        paging_irq_restore(interrupt_flags);
+        return 0;
+    }
+
+    ++spaces[(u32)space_id].references;
+    paging_irq_restore(interrupt_flags);
+    return 1;
+}
+
+int paging_space_release(int space_id)
+{
+    u32 interrupt_flags = paging_irq_save();
+
+    if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
+        spaces[(u32)space_id].used == 0u ||
+        spaces[(u32)space_id].references == 0u) {
+        paging_irq_restore(interrupt_flags);
+        return 0;
+    }
+
+    --spaces[(u32)space_id].references;
+    paging_irq_restore(interrupt_flags);
+    return 1;
+}
+
 int paging_space_destroy(int space_id)
 {
     u32 index;
+    u32 interrupt_flags = paging_irq_save();
     struct paging_space *space;
 
     if (space_id < 0 || (u32)space_id >= PAGING_SPACE_MAX ||
-        active_space == (u32)space_id || spaces[(u32)space_id].used == 0u) {
+        active_space == (u32)space_id || spaces[(u32)space_id].used == 0u ||
+        spaces[(u32)space_id].references != 0u) {
+        paging_irq_restore(interrupt_flags);
         return 0;
     }
 
@@ -164,6 +216,7 @@ int paging_space_destroy(int space_id)
          ++index) {
         if (space->private_tables[index] != 0u) {
             if (!pmm_free_frame(space->private_tables[index])) {
+                paging_irq_restore(interrupt_flags);
                 return 0;
             }
             space->private_tables[index] = 0u;
@@ -171,10 +224,13 @@ int paging_space_destroy(int space_id)
     }
 
     if (!pmm_free_frame(space->directory_frame)) {
+        paging_irq_restore(interrupt_flags);
         return 0;
     }
     space->directory_frame = 0u;
+    space->references = 0u;
     space->used = 0u;
+    paging_irq_restore(interrupt_flags);
     return 1;
 }
 
