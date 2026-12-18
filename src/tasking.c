@@ -64,6 +64,7 @@ static u32 initial_kernel_stack;
 static u32 tss_stack_switch_count;
 static u32 tss_stack_switch_failures;
 static volatile u32 user_exit_count;
+static volatile u32 user_fault_count;
 
 
 static void task_bootstrap(void) __attribute__((noreturn));
@@ -109,6 +110,7 @@ void tasking_init(void)
     next_task_id = 1u;
     background_heartbeat = 0u;
     user_exit_count = 0u;
+    user_fault_count = 0u;
     tasking_ready = 1u;
 }
 
@@ -224,6 +226,16 @@ void tasking_terminate_current(void)
     }
 }
 
+void tasking_user_fault_current(void)
+{
+    if (current_task != 0u && tasks[current_task].is_user != 0u &&
+        tasks[current_task].state == TASK_STATE_RUNNING) {
+        tasks[current_task].state = TASK_STATE_DEAD;
+        ++user_exit_count;
+        ++user_fault_count;
+    }
+}
+
 int tasking_current_space_id(void)
 {
     if (current_task == 0u || tasks[current_task].is_user == 0u) {
@@ -235,6 +247,11 @@ int tasking_current_space_id(void)
 task_u32 tasking_user_exit_count(void)
 {
     return user_exit_count;
+}
+
+task_u32 tasking_user_fault_count(void)
+{
+    return user_fault_count;
 }
 
 void task_yield(void)
@@ -436,6 +453,7 @@ int tasking_self_test(void)
         u32 code_frame = pmm_alloc_frame();
         u32 stack_frame = pmm_alloc_frame();
         u32 exits_before = user_exit_count;
+        u32 faults_before = user_fault_count;
         int user_id = -1;
         u32 index;
 
@@ -478,6 +496,8 @@ int tasking_self_test(void)
         }
 
         if (tasking_current_space_id() != -1 ||
+            user_fault_count != faults_before ||
+            tss_stack_switch_failures != 0u ||
             !paging_space_destroy(space_id) ||
             !pmm_free_frame(code_frame) ||
             !pmm_free_frame(stack_frame)) {
