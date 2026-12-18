@@ -114,7 +114,7 @@ static void shell_execute(const char *command)
         serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
     } else if (string_equal(command, "pci")) {
         shell_write_dec("Enumerated PCI functions: ", pci_device_count());
-        serial_write("BRIGHTOS_SHELL_PCI_OK\\n");
+        serial_write("BRIGHTOS_SHELL_PCI_OK\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
         u8 read_buffer[512];
