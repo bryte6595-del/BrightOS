@@ -45,6 +45,12 @@ isr_default:
     push dword 255
     jmp interrupt_common
 
+global yield_stub
+yield_stub:
+    push dword 0
+    push dword 48
+    jmp interrupt_common
+
 interrupt_common:
     pusha
     xor eax, eax
