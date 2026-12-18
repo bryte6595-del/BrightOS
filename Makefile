@@ -49,7 +49,7 @@ $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
 $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h | $(BUILD)
+$(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/console.o: src/console.c src/console.h | $(BUILD)
