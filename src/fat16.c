@@ -490,6 +490,19 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
                 slot_found = 1;
                 break;
             }
+            if (entry[11] != FAT16_ATTR_LONG_NAME) {
+                u32 name_index;
+                int matches = 1;
+                for (name_index = 0u; name_index < 11u; ++name_index) {
+                    if (entry[name_index] != short_name[name_index]) {
+                        matches = 0;
+                        break;
+                    }
+                }
+                if (matches) {
+                    return 0;
+                }
+            }
         }
     }
 
