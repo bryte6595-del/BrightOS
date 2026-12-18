@@ -46,5 +46,8 @@ jobs:
             build/brightos.iso
             build/qemu-smoke.log
             build/qemu-monitor.log
+            build/qemu-uefi-smoke.log
+            build/qemu-uefi-monitor.log
+            build/eltorito-report.txt
           if-no-files-found: warn
           retention-days: 14
