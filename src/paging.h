@@ -17,7 +17,7 @@ int paging_map_page(paging_u32 virtual_address,
                     paging_u32 flags);
 int paging_unmap_page(paging_u32 virtual_address);
 
-/* Per-process address spaces. Mapped physical frames remain caller-owned. */
+/* Per-process address spaces. Mapped frames must be allocated and remain caller-owned. */
 int paging_space_create(void);
 int paging_space_retain(int space_id);
 int paging_space_release(int space_id);
