@@ -8,6 +8,7 @@
 #include "pmm.h"
 
 typedef unsigned char  u8;
+typedef unsigned short u16;
 typedef unsigned int   u32;
 
 #define PMM_FRAME_SHIFT 12u
