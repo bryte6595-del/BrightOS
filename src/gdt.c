@@ -108,7 +108,8 @@ unsigned int gdt_self_test_status(void)
     if (gdt[2].access != 0x92u) failures |= 8u;
     if (gdt[3].access != 0xFAu) failures |= 16u;
     if (gdt[4].access != 0xF2u) failures |= 32u;
-    if (gdt[5].access != 0x89u) failures |= 64u;
+    /* LTR changes an available TSS descriptor (0x89) to busy (0x8B). */
+    if (gdt[5].access != 0x8Bu) failures |= 64u;
     if (tss.ss0 != GDT_KERNEL_DATA_SELECTOR) failures |= 128u;
     if (tss.esp0 == 0u) failures |= 256u;
     if (tss.iomap_base != (u16)sizeof(tss)) failures |= 512u;
