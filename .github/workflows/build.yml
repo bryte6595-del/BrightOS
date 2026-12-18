@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-multilib nasm binutils \
-            grub-pc-bin grub-common mtools dosfstools xorriso qemu-system-x86
+            grub-pc-bin grub-efi-amd64-bin grub-common ovmf mtools dosfstools xorriso qemu-system-x86
 
       - name: Check toolchain
         run: make tools
