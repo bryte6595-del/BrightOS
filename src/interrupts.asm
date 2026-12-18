@@ -57,9 +57,14 @@ interrupt_common:
     mov fs, ax
     mov gs, ax
 
-    push esp
+    ; Preserve the register-frame pointer and align the C call stack.
+    ; EBX is restored by POPA after the dispatcher returns.
+    mov ebx, esp
+    and esp, 0xFFFFFFF0
+    sub esp, 12
+    push ebx
     call interrupt_dispatch
-    add esp, 4
+    mov esp, ebx
 
     pop eax
     mov ds, ax
