@@ -268,21 +268,6 @@ int graphics_init(graphics_u32 multiboot_info_address)
     }
 
     info = (const struct multiboot_info_framebuffer *)multiboot_info_address;
-    serial_write_hex("FB_FLAGS=", info->flags);
-    serial_write_hex("FB_ADDR_LO=", info->framebuffer_addr_low);
-    serial_write_hex("FB_ADDR_HI=", info->framebuffer_addr_high);
-    serial_write_hex("FB_PITCH=", info->framebuffer_pitch);
-    serial_write_hex("FB_WIDTH=", info->framebuffer_width);
-    serial_write_hex("FB_HEIGHT=", info->framebuffer_height);
-    serial_write_hex("FB_BPP=", info->framebuffer_bpp);
-    serial_write_hex("FB_TYPE=", info->framebuffer_type);
-    serial_write_hex("FB_RED_POS=", info->red_position);
-    serial_write_hex("FB_RED_SIZE=", info->red_mask_size);
-    serial_write_hex("FB_GREEN_POS=", info->green_position);
-    serial_write_hex("FB_GREEN_SIZE=", info->green_mask_size);
-    serial_write_hex("FB_BLUE_POS=", info->blue_position);
-    serial_write_hex("FB_BLUE_SIZE=", info->blue_mask_size);
-
     if ((info->flags & MULTIBOOT_INFO_FRAMEBUFFER) == 0u ||
         info->framebuffer_addr_high != 0u ||
         info->framebuffer_bpp != 32u ||
@@ -343,13 +328,6 @@ int graphics_init(graphics_u32 multiboot_info_address)
         serial_write("BRIGHTOS_FRAMEBUFFER_RGB_DEFAULTED\n");
     }
 
-    serial_write_hex("FB_RED_POSITION=", red_position);
-    serial_write_hex("FB_RED_MASK=", red_mask_size);
-    serial_write_hex("FB_GREEN_POSITION=", green_position);
-    serial_write_hex("FB_GREEN_MASK=", green_mask_size);
-    serial_write_hex("FB_BLUE_POSITION=", blue_position);
-    serial_write_hex("FB_BLUE_MASK=", blue_mask_size);
-
     if (red_mask_size == 0u || green_mask_size == 0u ||
         blue_mask_size == 0u ||
         (u32)red_position + red_mask_size > 32u ||
@@ -374,6 +352,29 @@ int graphics_init(graphics_u32 multiboot_info_address)
 int graphics_is_active(void)
 {
     return active;
+}
+
+int graphics_self_test(void)
+{
+    volatile u32 *pixel;
+    u32 previous;
+
+    if (!active || framebuffer_width == 0u || framebuffer_height == 0u) {
+        return 0;
+    }
+
+    pixel = framebuffer +
+            (framebuffer_height - 1u) * framebuffer_pitch_pixels +
+            (framebuffer_width - 1u);
+    previous = *pixel;
+    *pixel = color_accent;
+    if (*pixel != color_accent) {
+        *pixel = previous;
+        active = 0;
+        return 0;
+    }
+    *pixel = previous;
+    return 1;
 }
 
 void graphics_console_clear(void)
