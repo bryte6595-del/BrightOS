@@ -130,10 +130,11 @@ int task_create(task_entry_t entry)
                 frame->eflags = 0x202u;
                 tasks[slot].saved_irq_esp = frame_address;
             }
-            tasks[slot].state = TASK_STATE_READY;
             tasks[slot].id = next_task_id++;
             tasks[slot].switches = 0u;
             tasks[slot].entry = entry;
+            /* Publish READY last so IRQ0 cannot observe a half-built task. */
+            tasks[slot].state = TASK_STATE_READY;
             return (int)tasks[slot].id;
         }
     }
