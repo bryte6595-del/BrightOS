@@ -270,6 +270,7 @@ int paging_space_map_page(int space_id, u32 virtual_address,
         virtual_address < USER_VIRTUAL_BASE ||
         (virtual_address & (PAGE_SIZE - 1u)) != 0u ||
         (physical_address & (PAGE_SIZE - 1u)) != 0u ||
+        !pmm_frame_is_allocated(physical_address) ||
         (flags & PAGE_USER) == 0u) {
         return 0;
     }
@@ -532,7 +533,9 @@ int paging_self_test(void)
         if (first_space < 0 || second_space < 0) {
             valid = 0;
         } else {
-            if (!paging_space_map_page(first_space, USER_VIRTUAL_BASE,
+            if (paging_space_map_page(first_space, USER_VIRTUAL_BASE + 4096u,
+                                      0u, PAGE_USER) ||
+                !paging_space_map_page(first_space, USER_VIRTUAL_BASE,
                                        frame, PAGE_USER | PAGE_WRITABLE) ||
                 !paging_space_query(first_space, USER_VIRTUAL_BASE,
                                     &first_physical, &first_flags) ||
