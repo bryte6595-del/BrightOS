@@ -6,6 +6,7 @@
  */
 
 #include "tasking.h"
+#include "gdt.h"
 
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -19,6 +20,7 @@ typedef unsigned int u32;
 
 struct task {
     u32 saved_irq_esp;
+    u32 kernel_stack_top;
     volatile u32 state;
     u32 id;
     u32 switches;
@@ -67,6 +69,7 @@ void tasking_init(void)
 
     for (index = 0u; index < TASK_MAX_COUNT; ++index) {
         tasks[index].saved_irq_esp = 0u;
+        tasks[index].kernel_stack_top = 0u;
         tasks[index].state = TASK_STATE_UNUSED;
         tasks[index].id = 0u;
         tasks[index].switches = 0u;
@@ -76,6 +79,7 @@ void tasking_init(void)
     tasks[0].state = TASK_STATE_RUNNING;
     tasks[0].id = 0u;
     current_task = 0u;
+    gdt_reset_kernel_stack();
     next_task_id = 1u;
     background_heartbeat = 0u;
     tasking_ready = 1u;
@@ -113,6 +117,7 @@ int task_create(task_entry_t entry)
                 frame->eflags = 0x202u;
                 tasks[slot].saved_irq_esp = frame_address;
             }
+            tasks[slot].kernel_stack_top = top;
             tasks[slot].id = next_task_id++;
             tasks[slot].switches = 0u;
             tasks[slot].entry = entry;
@@ -175,6 +180,11 @@ void *tasking_preempt(void *frame_pointer)
         ++tasks[old_task].switches;
     }
     current_task = next_task;
+    if (next_task == 0u) {
+        gdt_reset_kernel_stack();
+    } else {
+        gdt_set_kernel_stack(tasks[next_task].kernel_stack_top);
+    }
     return (void *)tasks[next_task].saved_irq_esp;
 }
 
@@ -272,7 +282,8 @@ int tasking_self_test(void)
     }
 
     return preempt_counter_a == 20000000u &&
-           preempt_counter_b == 20000000u;
+           preempt_counter_b == 20000000u &&
+           gdt_get_kernel_stack() != 0u;
 }
 
 int tasking_start_background(void)
