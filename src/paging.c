@@ -159,6 +159,7 @@ int paging_self_test(void)
     u32 frame;
     u32 mapped_physical;
     u32 mapped_flags;
+    u32 cr0;
     volatile u32 *mapped_frame;
     const u32 probe_virtual = 0xFFFFF000u;
     int valid;
@@ -168,12 +169,16 @@ int paging_self_test(void)
         return 0;
     }
 
-    if (!paging_query((u32)&paging_init, &code_physical, &code_flags) ||
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    if ((cr0 & CR0_WRITE_PROTECT_BIT) == 0u ||
+        !paging_query((u32)&paging_init, &code_physical, &code_flags) ||
+        code_physical != (u32)&paging_init ||
         (code_flags & (PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER)) != PAGE_PRESENT) {
         return 0;
     }
 
     if (!paging_query((u32)&page_directory[0], &data_physical, &data_flags) ||
+        data_physical != (u32)&page_directory[0] ||
         (data_flags & (PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER)) !=
             (PAGE_PRESENT | PAGE_WRITABLE)) {
         return 0;
