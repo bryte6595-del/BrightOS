@@ -64,7 +64,7 @@ interrupt_common:
     sub esp, 12
     push ebx
     call interrupt_dispatch
-    mov esp, ebx
+    mov esp, eax
 
     pop eax
     mov ds, ax
