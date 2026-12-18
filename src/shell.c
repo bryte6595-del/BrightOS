@@ -125,9 +125,12 @@ static void shell_execute(const char *command)
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
         fat16_file_t file;
         u32 bytes_read;
+        int find_result = fat16_find_root(command + 4, &file);
 
-        if (!fat16_find_root(command + 4, &file)) {
+        if (find_result == 0) {
             shell_write("File not found.\n");
+        } else if (find_result < 0) {
+            shell_write("Directory read failed.\n");
         } else if (!fat16_read_file(&file, (u8 *)file_buffer,
                                     sizeof(file_buffer) - 1u, &bytes_read)) {
             shell_write("File read failed or file exceeds 4095 bytes.\n");
