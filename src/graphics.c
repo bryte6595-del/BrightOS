@@ -303,6 +303,13 @@ int graphics_init(graphics_u32 multiboot_info_address)
     blue_position = info->blue_position;
     blue_mask_size = info->blue_mask_size;
 
+    serial_write_hex("FB_RED_POSITION=", red_position);
+    serial_write_hex("FB_RED_MASK=", red_mask_size);
+    serial_write_hex("FB_GREEN_POSITION=", green_position);
+    serial_write_hex("FB_GREEN_MASK=", green_mask_size);
+    serial_write_hex("FB_BLUE_POSITION=", blue_position);
+    serial_write_hex("FB_BLUE_MASK=", blue_mask_size);
+
     if (red_mask_size == 0u || green_mask_size == 0u ||
         blue_mask_size == 0u ||
         (u32)red_position + red_mask_size > 32u ||
