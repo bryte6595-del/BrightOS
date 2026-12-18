@@ -135,16 +135,30 @@ fi
 
 # Boot the same ISO through x86_64 UEFI firmware (OVMF), without a disk image.
 OVMF_CODE=""
-for candidate in /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/qemu/OVMF_CODE.fd; do
-    if [[ -f "$candidate" ]]; then
-        OVMF_CODE="$candidate"
+# OVMF package layouts differ between Ubuntu releases. Prefer known paths,
+# then resolve package symlinks and search the installed firmware directories.
+for candidate in \
+    /usr/share/OVMF/OVMF_CODE.fd \
+    /usr/share/OVMF/OVMF_CODE_4M.fd \
+    /usr/share/ovmf/OVMF_CODE.fd \
+    /usr/share/ovmf/OVMF_CODE_4M.fd \
+    /usr/share/edk2/x64/OVMF_CODE.fd \
+    /usr/share/edk2/x64/OVMF_CODE_4M.fd \
+    /usr/share/qemu/OVMF_CODE.fd; do
+    if [[ -s "$candidate" && -r "$candidate" ]]; then
+        OVMF_CODE="$(readlink -f "$candidate")"
         break
     fi
 done
 if [[ -z "$OVMF_CODE" ]]; then
-    echo "ERROR: OVMF UEFI firmware image not found." >&2
+    OVMF_CODE="$(find -L /usr/share -type f -name 'OVMF_CODE*.fd' -print -quit 2>/dev/null || true)"
+fi
+if [[ -z "$OVMF_CODE" || ! -s "$OVMF_CODE" || ! -r "$OVMF_CODE" ]]; then
+    echo "ERROR: readable OVMF_CODE firmware image not found under /usr/share." >&2
+    find -L /usr/share -type f -iname '*ovmf*' -print 2>/dev/null | head -40 >&2 || true
     exit 1
 fi
+echo "Using UEFI firmware: $OVMF_CODE"
 UEFI_LOG="build/qemu-uefi-smoke.log"
 set +e
 timeout 25s qemu-system-x86_64 \
