@@ -1,7 +1,8 @@
-; Install the BrightOS flat kernel GDT and reload segment registers.
+; Install BrightOS GDT, reload segment registers, and load the TSS.
 BITS 32
 section .text
 global gdt_flush
+global gdt_load_task_register
 
 gdt_flush:
     mov eax, [esp + 4]
@@ -15,4 +16,9 @@ gdt_flush:
     mov fs, ax
     mov gs, ax
     mov ss, ax
+    ret
+
+gdt_load_task_register:
+    mov ax, [esp + 4]
+    ltr ax
     ret
