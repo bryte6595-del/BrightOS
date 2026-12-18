@@ -96,6 +96,17 @@ void gdt_set_kernel_stack(u32 stack_top)
     }
 }
 
+void gdt_reset_kernel_stack(void)
+{
+    tss.esp0 = ((u32)&privilege_stack[sizeof(privilege_stack)]) &
+               0xFFFFFFF0u;
+}
+
+u32 gdt_get_kernel_stack(void)
+{
+    return tss.esp0;
+}
+
 unsigned int gdt_self_test_status(void)
 {
     u16 task_register;
