@@ -111,6 +111,7 @@ $(ISO): verify grub/grub.cfg
 iso: tools $(ISO)
 
 check: iso
+	@python3 tools/brpkg.py selftest
 	@bash scripts/smoke-test.sh $(ISO)
 
 run: iso
