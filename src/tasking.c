@@ -7,6 +7,8 @@
 
 #include "tasking.h"
 #include "gdt.h"
+#include "paging.h"
+#include "pmm.h"
 
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -17,6 +19,10 @@ typedef unsigned int u32;
 #define TASK_STATE_READY 1u
 #define TASK_STATE_RUNNING 2u
 #define TASK_STATE_DEAD 3u
+#define TASK_NO_ADDRESS_SPACE 0xFFFFFFFFu
+#define USER_CODE_ADDRESS 0xC0000000u
+#define USER_STACK_ADDRESS 0xC0002000u
+#define USER_STACK_TOP 0xC0003000u
 
 struct task {
     u32 saved_irq_esp;
@@ -24,6 +30,8 @@ struct task {
     volatile u32 state;
     u32 id;
     u32 switches;
+    u32 address_space_id;
+    u32 is_user;
     task_entry_t entry;
 };
 
@@ -36,6 +44,15 @@ struct task_interrupt_frame {
 _Static_assert(sizeof(struct task_interrupt_frame) == 56u,
                "task frame must match the 32-bit ISR restore layout");
 
+struct task_user_interrupt_frame {
+    u32 ds;
+    u32 edi, esi, ebp, saved_esp, ebx, edx, ecx, eax;
+    u32 interrupt_number, error_code, eip, cs, eflags, user_esp, user_ss;
+};
+
+_Static_assert(sizeof(struct task_user_interrupt_frame) == 64u,
+               "user task frame must include the privilege-return stack");
+
 static struct task tasks[TASK_MAX_COUNT];
 static u8 task_stacks[TASK_MAX_COUNT][TASK_STACK_SIZE]
     __attribute__((aligned(16)));
@@ -46,6 +63,7 @@ static volatile u32 background_heartbeat;
 static u32 initial_kernel_stack;
 static u32 tss_stack_switch_count;
 static u32 tss_stack_switch_failures;
+static volatile u32 user_exit_count;
 
 
 static void task_bootstrap(void) __attribute__((noreturn));
@@ -76,6 +94,8 @@ void tasking_init(void)
         tasks[index].state = TASK_STATE_UNUSED;
         tasks[index].id = 0u;
         tasks[index].switches = 0u;
+        tasks[index].address_space_id = TASK_NO_ADDRESS_SPACE;
+        tasks[index].is_user = 0u;
         tasks[index].entry = (task_entry_t)0;
     }
 
@@ -88,6 +108,7 @@ void tasking_init(void)
     tss_stack_switch_failures = 0u;
     next_task_id = 1u;
     background_heartbeat = 0u;
+    user_exit_count = 0u;
     tasking_ready = 1u;
 }
 
@@ -126,6 +147,8 @@ int task_create(task_entry_t entry)
             tasks[slot].kernel_stack_top = top;
             tasks[slot].id = next_task_id++;
             tasks[slot].switches = 0u;
+            tasks[slot].address_space_id = TASK_NO_ADDRESS_SPACE;
+            tasks[slot].is_user = 0u;
             tasks[slot].entry = entry;
             /* Publish READY last so IRQ0 cannot observe a half-built task. */
             tasks[slot].state = TASK_STATE_READY;
@@ -134,6 +157,84 @@ int task_create(task_entry_t entry)
     }
 
     return -1;
+}
+
+int task_create_user(task_u32 entry, task_u32 user_stack,
+                     int address_space_id)
+{
+    u32 slot;
+    u32 physical;
+    u32 flags;
+
+    if (tasking_ready == 0u ||
+        !paging_space_query(address_space_id, entry, &physical, &flags) ||
+        (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
+            (PAGING_FLAG_PRESENT | PAGING_FLAG_USER) ||
+        user_stack == 0u ||
+        !paging_space_query(address_space_id, user_stack - 1u,
+                            &physical, &flags) ||
+        (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER |
+                  PAGING_FLAG_WRITABLE)) !=
+            (PAGING_FLAG_PRESENT | PAGING_FLAG_USER |
+             PAGING_FLAG_WRITABLE)) {
+        return -1;
+    }
+
+    for (slot = 1u; slot < TASK_MAX_COUNT; ++slot) {
+        if (tasks[slot].state == TASK_STATE_UNUSED ||
+            tasks[slot].state == TASK_STATE_DEAD) {
+            u32 top = (u32)&task_stacks[slot][TASK_STACK_SIZE];
+            struct task_user_interrupt_frame *frame;
+
+            top &= 0xFFFFFFF0u;
+            frame = (struct task_user_interrupt_frame *)
+                    (top - (u32)sizeof(struct task_user_interrupt_frame));
+            frame->ds = 0x23u;
+            frame->edi = 0u; frame->esi = 0u; frame->ebp = 0u;
+            frame->saved_esp = 0u; frame->ebx = 0u;
+            frame->edx = 0u; frame->ecx = 0u; frame->eax = 0u;
+            frame->interrupt_number = 128u; frame->error_code = 0u;
+            frame->eip = entry;
+            frame->cs = 0x1Bu;
+            frame->eflags = 0x202u;
+            frame->user_esp = user_stack;
+            frame->user_ss = 0x23u;
+
+            tasks[slot].saved_irq_esp = (u32)frame;
+            tasks[slot].kernel_stack_top = top;
+            tasks[slot].id = next_task_id++;
+            tasks[slot].switches = 0u;
+            tasks[slot].address_space_id = (u32)address_space_id;
+            tasks[slot].is_user = 1u;
+            tasks[slot].entry = (task_entry_t)0;
+            tasks[slot].state = TASK_STATE_READY;
+            return (int)tasks[slot].id;
+        }
+    }
+
+    return -1;
+}
+
+void tasking_terminate_current(void)
+{
+    if (current_task != 0u && tasks[current_task].is_user != 0u &&
+        tasks[current_task].state == TASK_STATE_RUNNING) {
+        tasks[current_task].state = TASK_STATE_DEAD;
+        ++user_exit_count;
+    }
+}
+
+int tasking_current_space_id(void)
+{
+    if (current_task == 0u || tasks[current_task].is_user == 0u) {
+        return -1;
+    }
+    return (int)tasks[current_task].address_space_id;
+}
+
+task_u32 tasking_user_exit_count(void)
+{
+    return user_exit_count;
 }
 
 void task_yield(void)
@@ -186,6 +287,13 @@ void *tasking_preempt(void *frame_pointer)
         ++tasks[old_task].switches;
     }
     current_task = next_task;
+    if (tasks[next_task].is_user != 0u) {
+        if (!paging_space_activate((int)tasks[next_task].address_space_id)) {
+            ++tss_stack_switch_failures;
+        }
+    } else {
+        paging_space_activate_kernel();
+    }
     if (next_task == 0u) {
         gdt_reset_kernel_stack();
         if (gdt_get_kernel_stack() != initial_kernel_stack) {
@@ -294,11 +402,90 @@ int tasking_self_test(void)
         task_yield();
     }
 
-    return preempt_counter_a == 20000000u &&
-           preempt_counter_b == 20000000u &&
-           gdt_get_kernel_stack() == initial_kernel_stack &&
-           tss_stack_switch_count >= 2u &&
-           tss_stack_switch_failures == 0u;
+    if (preempt_counter_a != 20000000u ||
+        preempt_counter_b != 20000000u ||
+        gdt_get_kernel_stack() != initial_kernel_stack ||
+        tss_stack_switch_count < 2u ||
+        tss_stack_switch_failures != 0u) {
+        return 0;
+    }
+
+    /* Ring 3 smoke test: a user task calls WRITE with a bad pointer, then
+       writes a valid string and exits through the syscall gate. */
+    {
+        static const u8 user_code[] = {
+            0xB8u, 0x03u, 0x00u, 0x00u, 0x00u,
+            0xBBu, 0x00u, 0x01u, 0x00u, 0xC0u,
+            0xB9u, 0x04u, 0x00u, 0x00u, 0x00u,
+            0xCDu, 0x80u,
+            0x3Du, 0xFFu, 0xFFu, 0xFFu, 0xFFu,
+            0x75u, 0x1Au,
+            0xB8u, 0x03u, 0x00u, 0x00u, 0x00u,
+            0xBBu, 0x40u, 0x00u, 0x00u, 0xC0u,
+            0xB9u, 0x13u, 0x00u, 0x00u, 0x00u,
+            0xCDu, 0x80u,
+            0xB8u, 0x02u, 0x00u, 0x00u, 0x00u,
+            0xCDu, 0x80u,
+            0xEBu, 0xFEu,
+            0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            0x00u, 0x00u,
+            'B','r','i','g','h','t','O','S',' ','R','i','n','g',' ','3',' ','O','K','\n'
+        };
+        int space_id = paging_space_create();
+        u32 code_frame = pmm_alloc_frame();
+        u32 stack_frame = pmm_alloc_frame();
+        u32 exits_before = user_exit_count;
+        int user_id = -1;
+        u32 index;
+
+        if (space_id < 0 || code_frame == 0u || stack_frame == 0u) {
+            if (space_id >= 0) (void)paging_space_destroy(space_id);
+            if (code_frame != 0u) (void)pmm_free_frame(code_frame);
+            if (stack_frame != 0u) (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        for (index = 0u; index < 4096u; ++index) {
+            ((u8 *)code_frame)[index] = 0u;
+            ((u8 *)stack_frame)[index] = 0u;
+        }
+        for (index = 0u; index < (u32)sizeof(user_code); ++index) {
+            ((u8 *)code_frame)[index] = user_code[index];
+        }
+
+        if (!paging_space_map_page(space_id, USER_CODE_ADDRESS,
+                                   code_frame, PAGING_FLAG_USER) ||
+            !paging_space_map_page(space_id, USER_STACK_ADDRESS,
+                                   stack_frame,
+                                   PAGING_FLAG_USER | PAGING_FLAG_WRITABLE)) {
+            (void)paging_space_destroy(space_id);
+            (void)pmm_free_frame(code_frame);
+            (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        user_id = task_create_user(USER_CODE_ADDRESS, USER_STACK_TOP, space_id);
+        if (user_id < 0) {
+            (void)paging_space_destroy(space_id);
+            (void)pmm_free_frame(code_frame);
+            (void)pmm_free_frame(stack_frame);
+            return 0;
+        }
+
+        while (user_exit_count == exits_before) {
+            task_yield();
+        }
+
+        if (tasking_current_space_id() != -1 ||
+            !paging_space_destroy(space_id) ||
+            !pmm_free_frame(code_frame) ||
+            !pmm_free_frame(stack_frame)) {
+            return 0;
+        }
+    }
+
+    return 1;
 }
 
 int tasking_start_background(void)
