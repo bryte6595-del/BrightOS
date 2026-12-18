@@ -5,6 +5,7 @@
 #include "pmm.h"
 #include "interrupts.h"
 #include "heap.h"
+#include "paging.h"
 
 typedef unsigned int u32;
 
@@ -54,7 +55,7 @@ static void shell_write_dec(const char *label, u32 value)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, uptime, clear\n");
+        shell_write("Commands: help, about, mem, heap, paging, uptime, clear\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -67,6 +68,11 @@ static void shell_execute(const char *command)
         shell_write_dec("Kernel heap capacity: ", kheap_total_bytes());
         shell_write_dec("Kernel heap free bytes: ", kheap_free_bytes());
         serial_write("BRIGHTOS_SHELL_HEAP_OK\n");
+    } else if (string_equal(command, "paging")) {
+        shell_write(paging_is_enabled() ?
+                    "Paging: enabled, 4 MiB identity map; no process isolation yet.\n" :
+                    "Paging: disabled.\n");
+        serial_write("BRIGHTOS_SHELL_PAGING_OK\n");
     } else if (string_equal(command, "uptime")) {
         shell_write_dec("Timer ticks: ", timer_ticks());
         shell_write_dec("Uptime seconds: ", timer_ticks() / 100u);

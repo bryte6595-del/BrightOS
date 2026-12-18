@@ -10,6 +10,7 @@
 #include "serial.h"
 #include "shell.h"
 #include "heap.h"
+#include "paging.h"
 
 typedef unsigned int u32;
 
@@ -75,6 +76,15 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write_dec("KHEAP_TOTAL_BYTES=", kheap_total_bytes());
     serial_write_dec("KHEAP_FREE_BYTES=", kheap_free_bytes());
     serial_write("BRIGHTOS_HEAP_OK\n");
+
+    if (!paging_init() || !paging_self_test()) {
+        console_write("BOOT ERROR: paging initialization/self-test failed\n");
+        serial_write("BRIGHTOS_PAGING_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    serial_write("PAGING: 4 MiB PSE identity map enabled.\n");
+    serial_write("BRIGHTOS_PAGING_OK\n");
 
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
