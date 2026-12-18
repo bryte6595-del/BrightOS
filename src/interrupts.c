@@ -46,6 +46,9 @@ struct interrupt_registers {
     u32 eflags;
 };
 
+_Static_assert(sizeof(struct interrupt_registers) == 56u,
+               "interrupt frame must match the assembly ISR layout");
+
 static struct idt_entry idt[IDT_ENTRIES];
 static struct idt_pointer idt_ptr;
 static volatile u32 ticks;
