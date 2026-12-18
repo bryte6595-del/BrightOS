@@ -146,10 +146,10 @@ if [[ -z "$OVMF_CODE" ]]; then
 fi
 UEFI_LOG="build/qemu-uefi-smoke.log"
 set +e
-timeout 25s qemu-system-x86_64 \\
-    -machine q35 -m 128M -display none -boot order=d \\
-    -bios "$OVMF_CODE" -serial "file:$UEFI_LOG" \\
-    -no-reboot -no-shutdown -cdrom "$ISO_PATH" \\
+timeout 25s qemu-system-x86_64 \
+    -machine q35 -m 128M -display none -boot order=d \
+    -bios "$OVMF_CODE" -serial "file:$UEFI_LOG" \
+    -no-reboot -no-shutdown -cdrom "$ISO_PATH" \
     > build/qemu-uefi-monitor.log 2>&1
 uefi_status=$?
 set -e
