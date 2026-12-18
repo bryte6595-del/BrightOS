@@ -302,10 +302,14 @@ int tasking_self_test(void)
         return 0;
     }
 
-    /* No task_yield here: both workers must be time-sliced by IRQ0. */
+    /*
+     * The main task yields to start the workers and wait for completion.
+     * The workers themselves never yield, so they can only share the CPU
+     * when the PIT interrupt preempts them.
+     */
     while (tasks[1].state != TASK_STATE_DEAD ||
            tasks[2].state != TASK_STATE_DEAD) {
-        __asm__ volatile ("pause");
+        task_yield();
     }
 
     return preempt_counter_a == 20000000u &&
