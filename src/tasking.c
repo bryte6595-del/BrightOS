@@ -117,7 +117,7 @@ int task_create(task_entry_t entry)
             {
                 struct task_interrupt_frame *frame =
                     (struct task_interrupt_frame *)
-                    ((u32)stack - (u32)sizeof(struct task_interrupt_frame));
+                    ((u32)stack - 64u);
                 u32 frame_address = (u32)frame;
                 frame = (struct task_interrupt_frame *)frame_address;
                 frame->ds = 0x10u;
@@ -228,6 +228,8 @@ void *tasking_preempt(void *frame_pointer)
 
 static volatile u32 test_counter_a;
 static volatile u32 test_counter_b;
+static volatile u32 preempt_counter_a;
+static volatile u32 preempt_counter_b;
 
 static void test_worker_a(void)
 {
@@ -242,6 +244,21 @@ static void test_worker_b(void)
     while (test_counter_b < 4u) {
         ++test_counter_b;
         task_yield();
+    }
+}
+
+/* These workers deliberately never yield. Only the PIT can share the CPU. */
+static void preempt_worker_a(void)
+{
+    while (preempt_counter_a < 20000000u) {
+        ++preempt_counter_a;
+    }
+}
+
+static void preempt_worker_b(void)
+{
+    while (preempt_counter_b < 20000000u) {
+        ++preempt_counter_b;
     }
 }
 
@@ -272,7 +289,26 @@ int tasking_self_test(void)
         task_yield();
     }
 
-    return test_counter_a == 4u && test_counter_b == 4u;
+    if (test_counter_a != 4u || test_counter_b != 4u) {
+        return 0;
+    }
+
+    preempt_counter_a = 0u;
+    preempt_counter_b = 0u;
+    first_id = task_create(preempt_worker_a);
+    second_id = task_create(preempt_worker_b);
+    if (first_id < 0 || second_id < 0) {
+        return 0;
+    }
+
+    /* No task_yield here: both workers must be time-sliced by IRQ0. */
+    while (tasks[1].state != TASK_STATE_DEAD ||
+           tasks[2].state != TASK_STATE_DEAD) {
+        __asm__ volatile ("pause");
+    }
+
+    return preempt_counter_a == 20000000u &&
+           preempt_counter_b == 20000000u;
 }
 
 int tasking_start_background(void)
