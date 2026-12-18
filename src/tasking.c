@@ -31,6 +31,9 @@ struct task_interrupt_frame {
     u32 interrupt_number, error_code, eip, cs, eflags;
 };
 
+_Static_assert(sizeof(struct task_interrupt_frame) == 56u,
+               "task frame must match the 32-bit ISR restore layout");
+
 static struct task tasks[TASK_MAX_COUNT];
 static u8 task_stacks[TASK_MAX_COUNT][TASK_STACK_SIZE]
     __attribute__((aligned(16)));
@@ -93,11 +96,11 @@ int task_create(task_entry_t entry)
 
             top &= 0xFFFFFFF0u;
 
-            /* A first-run task must also be resumable through the IRQ/IRET path. */
+            /* 56-byte frame plus 4-byte alignment pad leaves IRET ESP 12 mod 16. */
             {
                 struct task_interrupt_frame *frame =
                     (struct task_interrupt_frame *)
-                    (top - 60u);
+                    (top - (u32)sizeof(struct task_interrupt_frame) - 4u);
                 u32 frame_address = (u32)frame;
                 frame = (struct task_interrupt_frame *)frame_address;
                 frame->ds = 0x10u;
@@ -131,7 +134,7 @@ void task_yield(void)
 }
 
 /*
- * Called from the timer interrupt with interrupts disabled. Returns the
+ * Called from IRQ0 or INT 0x30 with interrupts disabled. Returns the
  * interrupt-frame address that the common ISR epilogue must restore.
  * The interrupted task resumes through the normal IRET path.
  */
