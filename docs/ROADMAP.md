@@ -9,7 +9,7 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 - Physical frame allocator, paging, kernel heap, GDT/TSS, IDT, exceptions, PIC/PIT, keyboard input.
 - Timer-preemptive fixed-table task scheduler, separate address spaces, Ring 3 smoke tasks, and a small syscall ABI.
 - Primary-master ATA PIO and limited FAT16 root-directory operations.
-- Framebuffer text console and VGA fallback.
+- Multiboot linear-framebuffer text console with VGA fallback; pixel drawing primitives and desktop graphics are not yet implemented.
 - Kernel-hosted BRX interpreter and host-side BRPKG/BRLIB/BRTHEME tools.
 - Read-only PCI configuration-space enumeration, with no device drivers bound yet.
 - QEMU regression suite for boot, memory, task isolation, storage, shell, and application smoke tests.
@@ -18,8 +18,9 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 
 ### 1. Boot and platform foundation
 - [x] Preserve the existing Multiboot v1 BIOS boot path.
-- [ ] Build hybrid ISO with BIOS and UEFI boot entries.
-- [ ] Boot the ISO under OVMF in CI and assert kernel boot markers.
+- [x] Build hybrid ISO with BIOS and UEFI boot entries.
+
+- [ ] Boot the ISO under OVMF in CI and assert kernel boot markers (firmware discovery fix committed; validation pending).
 - [ ] Test on physical Legacy BIOS hardware without writing to internal disks.
 - [ ] Add boot diagnostics and a documented recovery path.
 
@@ -40,13 +41,15 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 - [ ] Keep destructive tests confined to disposable emulator disks.
 
 ### 4. Hardware and input
-- [x] Add PCI bus enumeration (read-only discovery only).\n- [ ] Add PCI driver registration and safe device initialization.
+- [x] Add PCI bus enumeration (read-only discovery only).
+- [ ] Add PCI driver registration and safe device initialization.
 - [ ] Add PS/2 mouse input and pointer events.
 - [ ] Add USB host-controller support and USB keyboard/storage drivers.
 - [ ] Add ACPI discovery, power management, and reboot/shutdown.
 - [ ] Add audio and broader hardware support only after stable driver interfaces exist.
 
 ### 5. Graphics and desktop
+- [x] Add a framebuffer-backed text console with VGA fallback.
 - [ ] Move from framebuffer text output to a pixel-oriented graphics API.
 - [ ] Add rectangle, bitmap, font, clipping, and double-buffer primitives.
 - [ ] Add an input event queue and mouse cursor.
