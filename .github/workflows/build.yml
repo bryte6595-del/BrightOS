@@ -39,5 +39,6 @@ jobs:
           path: |
             build/brightos.iso
             build/qemu-smoke.log
+            build/qemu-monitor.log
           if-no-files-found: warn
           retention-days: 14
