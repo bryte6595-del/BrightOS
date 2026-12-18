@@ -4,7 +4,7 @@
 BITS 32
 
 MAGIC    equ 0x1BADB002
-FLAGS    equ 0x00000007
+FLAGS    equ 0x00000003
 CHECKSUM equ -(MAGIC + FLAGS)
 
 section .multiboot
@@ -12,10 +12,6 @@ align 4
     dd MAGIC
     dd FLAGS
     dd CHECKSUM
-    dd 0          ; Request linear graphics mode.
-    dd 800        ; Width.
-    dd 600        ; Height.
-    dd 32         ; Bits per pixel.
 
 section .text
 align 16
