@@ -2,7 +2,7 @@
 
 BRPKG is the planned installable package container for BrightOS. The host-side
 builder and verifier are implemented in `tools/brpkg.py`; the kernel package
-installer is not implemented yet. The current OS filesystem is still read-only.
+installer is not implemented yet. The kernel FAT16 layer can create new 8.3 files in the root directory and create empty root subdirectories, but it cannot install packages into the running OS yet.
 
 ## Binary layout
 
