@@ -134,8 +134,8 @@ check: kernel verify smoke-tools
 	@python3 tools/brmeta.py selftest
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 
-run: iso
-	qemu-system-i386 -machine pc -m 128M -cdrom $(ISO)
+run: kernel
+	qemu-system-i386 -machine pc -m 128M -kernel $(KERNEL)
 
 clean:
 	rm -rf $(BUILD)
