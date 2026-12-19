@@ -18,15 +18,28 @@ CFLAGS := -m32 -march=i386 -std=gnu11 -O2 -g \
           -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 
-.PHONY: all tools kernel verify iso check run clean
+.PHONY: all tools smoke-tools iso-tools kernel verify iso check run clean
 
-all: iso
+# The default development build deliberately stops before ISO packaging.
+all: kernel verify
 
 tools:
-	@set -eu; for tool in gcc ld nasm grub-file grub-mkrescue mformat xorriso readelf nm mkfs.fat mcopy dd python3; do \
-		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing required tool: $$tool" >&2; exit 1; }; \
+	@set -eu; for tool in gcc ld nasm grub-file readelf nm python3; do \
+		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing kernel build tool: $$tool" >&2; exit 1; }; \
 	done
-	@echo "Toolchain check passed."
+	@echo "Kernel toolchain check passed."
+
+smoke-tools:
+	@set -eu; for tool in qemu-system-i386 timeout mkfs.fat mcopy dd python3; do \
+		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing smoke-test tool: $$tool" >&2; exit 1; }; \
+	done
+	@echo "Kernel smoke-test tools check passed."
+
+iso-tools:
+	@set -eu; for tool in grub-mkrescue xorriso; do \
+		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing ISO packaging tool: $$tool" >&2; exit 1; }; \
+	done
+	@echo "ISO packaging tools check passed."
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -114,12 +127,12 @@ $(ISO): verify grub/grub.cfg
 	@test -s $(ISO) || { echo "ERROR: ISO was not created or is empty." >&2; exit 1; }
 	@echo "Created $(ISO)"
 
-iso: tools $(ISO)
+iso: tools iso-tools $(ISO)
 
-check: iso
+check: kernel verify smoke-tools
 	@python3 tools/brpkg.py selftest
 	@python3 tools/brmeta.py selftest
-	@bash scripts/smoke-test.sh $(ISO)
+	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 
 run: iso
 	qemu-system-i386 -machine pc -m 128M -cdrom $(ISO)
