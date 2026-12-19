@@ -5,24 +5,24 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 ## Current baseline
 
 - 32-bit x86 Multiboot v1 kernel.
-- Existing legacy BIOS boot path; x86_64 UEFI GRUB boot path is being added to automated validation.
+- Existing GRUB Multiboot boot configuration; final hybrid BIOS/UEFI ISO validation is reserved for release packaging.
 - Physical frame allocator, paging, kernel heap, GDT/TSS, IDT, exceptions, PIC/PIT, keyboard input.
 - Timer-preemptive fixed-table task scheduler, separate address spaces, Ring 3 smoke tasks, and a small syscall ABI.
 - Primary-master ATA PIO and limited FAT16 root-directory operations.
 - Multiboot linear-framebuffer text console with VGA fallback; pixel drawing primitives and desktop graphics are not yet implemented.
 - Kernel-hosted BRX interpreter and host-side BRPKG/BRLIB/BRTHEME tools.
 - Read-only PCI configuration-space enumeration, with no device drivers bound yet.
-- QEMU regression suite for boot, memory, task isolation, storage, shell, and application smoke tests.
+- QEMU direct-kernel regression suite for boot, memory, task isolation, storage, shell, and application smoke tests; it does not claim to validate GRUB, BIOS boot sectors, or UEFI firmware.
 
 ## Work stages
 
 ### 1. Boot and platform foundation
-- [x] Preserve the existing Multiboot v1 BIOS boot path.
-- [x] Build hybrid ISO with BIOS and UEFI boot entries.
-
-- [ ] Boot the ISO under OVMF in CI and assert kernel boot markers (firmware discovery fix committed; validation pending).
-- [ ] Test on physical Legacy BIOS hardware without writing to internal disks.
+- [x] Preserve the existing Multiboot v1 kernel entry path and GRUB configuration.
+- [ ] Validate the final hybrid BIOS/UEFI ISO under QEMU/OVMF during the release-only packaging stage.
+- [ ] Test the final image on physical Legacy BIOS hardware without writing to internal disks.
 - [ ] Add boot diagnostics and a documented recovery path.
+
+Development CI boots the ELF kernel directly with QEMU and does not package an ISO.
 
 ### 2. Kernel runtime and executable model
 - [ ] Replace the fixed four-task table with dynamic task allocation and safe reclamation.
