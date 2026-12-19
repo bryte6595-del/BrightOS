@@ -12,7 +12,7 @@ permissions:
 # Keep CI focused on the newest commit instead of building every intermediate
 # documentation and source commit in parallel.
 concurrency:
-  group: brightos-\${{ github.workflow }}-\${{ github.ref }}
+  group: brightos-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
