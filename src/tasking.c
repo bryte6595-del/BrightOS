@@ -299,11 +299,33 @@ void *tasking_preempt(void *frame_pointer)
 
     for (offset = 1u; offset <= TASK_MAX_COUNT; ++offset) {
         u32 candidate = (old_task + offset) % TASK_MAX_COUNT;
-        if (tasks[candidate].state == TASK_STATE_READY &&
-            tasks[candidate].saved_irq_esp != 0u) {
-            next_task = candidate;
-            break;
+
+        if (tasks[candidate].state != TASK_STATE_READY ||
+            tasks[candidate].saved_irq_esp == 0u) {
+            continue;
         }
+
+        /*
+         * Activate the candidate address space before publishing it as the
+         * running task. Never return to Ring 3 under another task's CR3.
+         */
+        if (tasks[candidate].is_user != 0u) {
+            if (!paging_space_activate(
+                    (int)tasks[candidate].address_space_id)) {
+                tasks[candidate].state = TASK_STATE_DEAD;
+                (void)paging_space_release(
+                    (int)tasks[candidate].address_space_id);
+                ++user_exit_count;
+                ++user_fault_count;
+                ++tss_stack_switch_failures;
+                continue;
+            }
+        } else {
+            paging_space_activate_kernel();
+        }
+
+        next_task = candidate;
+        break;
     }
 
     if (next_task == TASK_MAX_COUNT) {
@@ -318,13 +340,6 @@ void *tasking_preempt(void *frame_pointer)
         ++tasks[old_task].switches;
     }
     current_task = next_task;
-    if (tasks[next_task].is_user != 0u) {
-        if (!paging_space_activate((int)tasks[next_task].address_space_id)) {
-            ++tss_stack_switch_failures;
-        }
-    } else {
-        paging_space_activate_kernel();
-    }
     if (next_task == 0u) {
         gdt_reset_kernel_stack();
         if (gdt_get_kernel_stack() != initial_kernel_stack) {
