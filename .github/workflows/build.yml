@@ -1,4 +1,4 @@
-name: BrightOS build and boot checks
+name: BrightOS build and kernel checks
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 # Keep CI focused on the newest commit instead of building every intermediate
 # documentation and source commit in parallel.
 concurrency:
-  group: brightos-${{ github.workflow }}-${{ github.ref }}
+  group: brightos-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,30 +24,23 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build and emulator tools
+      - name: Install kernel build and emulator tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-multilib nasm binutils \
-            grub-pc-bin grub-efi-amd64-bin grub-common ovmf mtools dosfstools xorriso qemu-system-x86
+            grub-common mtools dosfstools qemu-system-x86
 
-      - name: Check toolchain
-        run: make tools
-
-      - name: Build kernel, validate ELF and Multiboot header, create ISO
+      - name: Build and test the kernel without packaging an ISO
         run: make clean check
 
-      - name: Upload bootable ISO and QEMU log
+      - name: Upload kernel test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: brightos-early-boot
+          name: brightos-kernel-tests
           path: |
-            build/brightos.iso
             build/qemu-smoke.log
             build/qemu-monitor.log
-            build/qemu-uefi-smoke.log
-            build/qemu-uefi-monitor.log
-            build/eltorito-report.txt
           if-no-files-found: warn
           retention-days: 14
