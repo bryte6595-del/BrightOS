@@ -1,6 +1,6 @@
 # BrightOS
 
-BrightOS is an original 32-bit x86 operating-system project. Its bootable ISO is built for legacy BIOS and x86_64 UEFI firmware using GRUB; the kernel itself currently enters through the Multiboot v1 interface.
+BrightOS is an original 32-bit x86 operating-system project. The kernel enters through the Multiboot v1 interface. During development, CI boots and tests the kernel ELF directly with QEMU; GRUB integration, hybrid BIOS/UEFI ISO packaging, and firmware boot validation are reserved for the final release stage.
 
 ## Current milestone
 
@@ -23,4 +23,4 @@ The shell supports `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `l
 
 The scheduler is timer-preemptive at 100 Hz with a fixed four-task table. A built-in Ring 3 smoke task is executed in QEMU; this is not yet a general executable loader or production process runtime. The initial syscall ABI is small, and `WRITE` validates and copies buffers up to 128 bytes. BRX applications still run in the bounded kernel interpreter. ATA supports primary-master LBA28 PIO reads and writes. FAT16 accepts superfloppy volumes and primary MBR FAT16 partitions; it can list/read root files, create new 8.3 root files, create empty root directories, and list those directories. Nested file operations, overwrite/delete, FAT32, long names, and power-loss recovery are not implemented. Host tools can build and verify BRPKG, BRLIB, and BRTHEME containers; BRPKG extraction is also supported with path and symlink checks. Kernel-side package installation, library loading, and theme loading are not implemented. Networking and a graphical desktop/window manager are not implemented yet; the current graphics layer is a framebuffer text console only.
 
-The automated test suite is configured to boot through BIOS and UEFI firmware in QEMU/OVMF. Passing those tests is not proof of compatibility with physical hardware. The Dell Latitude E6510 still requires a separate Legacy BIOS test.
+The current automated regression suite boots the kernel directly with QEMU and exercises memory, task isolation, storage, shell, and BRX behavior. It does not validate GRUB, physical BIOS boot, or UEFI firmware. Those checks are release-stage gates after the final ISO is packaged. Passing emulator tests is not proof of compatibility with physical hardware. The Dell Latitude E6510 still requires a separate Legacy BIOS test.
