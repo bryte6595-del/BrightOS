@@ -295,6 +295,14 @@ int paging_space_map_page(int space_id, u32 virtual_address,
     }
 
     table = (u32 *)table_frame;
+    /*
+     * Mapping an occupied virtual page must be explicit. Silently replacing
+     * its frame can orphan caller-owned memory and hide loader mistakes.
+     */
+    if ((table[(virtual_address >> 12) & 0x3FFu] & PAGE_PRESENT) != 0u) {
+        return 0;
+    }
+
     table[(virtual_address >> 12) & 0x3FFu] =
         (physical_address & PAGE_MASK) | PAGE_PRESENT |
         (flags & (PAGE_WRITABLE | PAGE_USER));
@@ -329,6 +337,9 @@ int paging_space_unmap_page(int space_id, u32 virtual_address)
     }
 
     table = (u32 *)table_frame;
+    if ((table[(virtual_address >> 12) & 0x3FFu] & PAGE_PRESENT) == 0u) {
+        return 0;
+    }
     table[(virtual_address >> 12) & 0x3FFu] = 0u;
     if (active_space == (u32)space_id) {
         invalidate_page(virtual_address);
@@ -537,6 +548,8 @@ int paging_self_test(void)
                                       0u, PAGE_USER) ||
                 !paging_space_map_page(first_space, USER_VIRTUAL_BASE,
                                        frame, PAGE_USER | PAGE_WRITABLE) ||
+                paging_space_map_page(first_space, USER_VIRTUAL_BASE,
+                                      frame, PAGE_USER) ||
                 !paging_space_query(first_space, USER_VIRTUAL_BASE,
                                     &first_physical, &first_flags) ||
                 first_physical != frame ||
@@ -565,6 +578,13 @@ int paging_self_test(void)
                 if (*user_probe != 0x42524947u) {
                     valid = 0;
                 }
+            }
+
+            if (!paging_space_unmap_page(first_space, USER_VIRTUAL_BASE) ||
+                paging_space_unmap_page(first_space, USER_VIRTUAL_BASE) ||
+                paging_space_query(first_space, USER_VIRTUAL_BASE,
+                                   (u32 *)0, (u32 *)0)) {
+                valid = 0;
             }
 
             paging_space_activate_kernel();
