@@ -299,7 +299,8 @@ int paging_space_map_page(int space_id, u32 virtual_address,
      * Mapping an occupied virtual page must be explicit. Silently replacing
      * its frame can orphan caller-owned memory and hide loader mistakes.
      */
-    if ((table[(virtual_address >> 12) & 0x3FFu] & PAGE_PRESENT) != 0u) {
+    if ((table[(virtual_address >> 12) & 0x3FFu] &
+         (PAGE_PRESENT | PAGE_USER)) == (PAGE_PRESENT | PAGE_USER)) {
         return 0;
     }
 
@@ -337,7 +338,8 @@ int paging_space_unmap_page(int space_id, u32 virtual_address)
     }
 
     table = (u32 *)table_frame;
-    if ((table[(virtual_address >> 12) & 0x3FFu] & PAGE_PRESENT) == 0u) {
+    if ((table[(virtual_address >> 12) & 0x3FFu] &
+         (PAGE_PRESENT | PAGE_USER)) != (PAGE_PRESENT | PAGE_USER)) {
         return 0;
     }
     table[(virtual_address >> 12) & 0x3FFu] = 0u;
