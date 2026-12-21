@@ -1,160 +1,223 @@
 import bpy
 import math
-from mathutils import noise, Vector
+import random
+from mathutils import Vector
 
-# BrightOS: restrained, physically based dawn landscape.
-# No external assets or network downloads are required.
+# BrightOS Galaxy: a restrained, physically lit spiral galaxy.
+# Everything is generated locally in Blender; no external textures or downloads.
 
+random.seed(6595)
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 48
+scene.cycles.samples = 32
 scene.cycles.use_denoising = True
 scene.render.resolution_x = 1920
 scene.render.resolution_y = 1080
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = 'PNG'
-scene.render.image_settings.color_mode = 'RGBA'
+scene.render.image_settings.color_mode = 'RGB'
+scene.render.image_settings.color_depth = '8'
 scene.render.filepath = '//assets/branding/brightos-wallpaper-3d.png'
 scene.render.film_transparent = False
 scene.view_settings.view_transform = 'AgX'
-scene.world.color = (0.055, 0.075, 0.11)
 
-def principled(name, color, roughness=0.7, metallic=0.0):
-    mat = bpy.data.materials.new(name)
-    mat.diffuse_color = (*color, 1)
-    mat.use_nodes = True
-    bs = mat.node_tree.nodes.get('Principled BSDF')
-    bs.inputs['Base Color'].default_value = (*color, 1)
-    bs.inputs['Roughness'].default_value = roughness
-    bs.inputs['Metallic'].default_value = metallic
-    return mat
+def emission(name, color, strength):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    nodes.clear()
+    out = nodes.new('ShaderNodeOutputMaterial')
+    shader = nodes.new('ShaderNodeEmission')
+    shader.inputs['Color'].default_value = (*color, 1.0)
+    shader.inputs['Strength'].default_value = strength
+    material.node_tree.links.new(shader.outputs[0], out.inputs['Surface'])
+    return material
 
-rock = principled('Weathered slate', (0.105, 0.14, 0.17), 0.92)
-far_rock = principled('Distant blue stone', (0.19, 0.25, 0.29), 0.95)
-shore = principled('Dark shoreline', (0.035, 0.065, 0.075), 0.88)
-water = principled('Still alpine water', (0.025, 0.075, 0.105), 0.22, 0.28)
-mark_mat = principled('Soft silver lettering', (0.62, 0.75, 0.82), 0.48, 0.35)
+star_mats = [
+    emission('Ice blue stars', (0.38, 0.67, 1.0), 2.2),
+    emission('Violet stars', (0.52, 0.32, 1.0), 2.0),
+    emission('Warm core stars', (1.0, 0.72, 0.42), 2.8),
+    emission('White stars', (0.82, 0.91, 1.0), 2.5),
+    emission('Distant blue stars', (0.18, 0.35, 0.72), 1.5),
+]
+arm_mats = [
+    emission('Nebula cyan', (0.035, 0.22, 0.62), 1.25),
+    emission('Nebula violet', (0.20, 0.055, 0.55), 1.4),
+    emission('Nebula magenta', (0.42, 0.045, 0.30), 1.1),
+    emission('Nebula pale blue', (0.16, 0.42, 0.82), 1.2),
+]
+core_mat = emission('Bright galactic nucleus', (1.0, 0.78, 0.52), 4.0)
 
-# Fine, restrained surface variation on the water.
-water_bs = water.node_tree.nodes.get('Principled BSDF')
-water_bs.inputs['IOR'].default_value = 1.333
-water_bs.inputs['Coat Weight'].default_value = 0.24
-water_bs.inputs['Coat Roughness'].default_value = 0.18
-nt = water.node_tree
-tex = nt.nodes.new('ShaderNodeTexNoise')
-tex.inputs['Scale'].default_value = 3.5
-tex.inputs['Detail'].default_value = 3.0
-bump = nt.nodes.new('ShaderNodeBump')
-bump.inputs['Strength'].default_value = 0.11
-bump.inputs['Distance'].default_value = 0.075
-nt.links.new(tex.outputs['Fac'], bump.inputs['Height'])
-nt.links.new(bump.outputs['Normal'], water_bs.inputs['Normal'])
-
-def ridge(name, y0, y1, base, peaks, material, nx=180, ny=32, roughness=0.22):
-    verts, faces = [], []
-    for j in range(ny + 1):
-        y = y0 + (y1-y0)*j/ny
-        for i in range(nx + 1):
-            x = -24 + 48*i/nx
-            z = base
-            for px, height, width in peaks:
-                z += height * math.exp(-((x-px)/width)**2)
-            n = noise.fractal(Vector((x*0.19, y*0.16, 1.7)), 1.0, 2.0, 3)
-            z += n * roughness
-            # Fade small terrain detail into the far distance.
-            z += 0.12 * math.sin(x*0.7 + y*0.3)
-            verts.append((x, y, z))
-    for j in range(ny):
-        for i in range(nx):
-            a = j*(nx+1)+i
-            faces.append((a, a+1, a+nx+2, a+nx+1))
-    mesh = bpy.data.meshes.new(name+' mesh')
-    mesh.from_pydata(verts, [], faces)
-    mesh.materials.append(material)
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    for p in mesh.polygons:
-        p.use_smooth = True
-    solid = obj.modifiers.new('Rock mass', 'SOLIDIFY')
-    solid.thickness = 2.0
-    bevel = obj.modifiers.new('Soft eroded edges', 'BEVEL')
-    bevel.width = 0.12
-    bevel.segments = 2
-    return obj
-
-# Layered, naturally irregular mountain ridges.
-ridge('Far mountain range', 12, 22, 1.4,
-      [(-17,4.0,5.5),(-9,6.5,4.4),(-1,4.5,5.5),(8,7.0,5.0),(17,4.2,5.5)],
-      far_rock, roughness=0.38)
-ridge('Near mountain range', 7, 16, 1.0,
-      [(-19,3.0,5.0),(-12,5.5,4.2),(-4,3.0,4.8),(5,4.7,4.2),(14,3.6,5.0),(21,4.5,4.5)],
-      rock, roughness=0.48)
-
-# A broad, quiet lake fills the foreground.
-bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0.05))
-lake = bpy.context.object
-lake.name = 'Alpine lake'
-lake.data.materials.append(water)
-
-# Low rocky shore edges, kept below the horizon.
-for x, y, scale in [(-15,-2,(8,5,0.65)),(15,-1,(7,4,0.55)),(-20,5,(5,4,0.8)),(20,6,(6,4,0.7))]:
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, location=(x,y,0.15))
-    obj=bpy.context.object
-    obj.name='Rounded shoreline rock'
-    obj.scale=scale
-    obj.data.materials.append(shore)
-    bpy.ops.object.shade_smooth()
-
-# Sky and soft dawn lighting.
-world = bpy.data.worlds.new('Blue hour sky') if not bpy.data.worlds else bpy.data.worlds[0]
+# Dark, blue-black space with a very subtle blue ambience.
+world = bpy.data.worlds.new('Deep space') if not bpy.data.worlds else bpy.data.worlds[0]
 scene.world = world
 world.use_nodes = True
-bg = world.node_tree.nodes.get('Background')
-bg.inputs['Color'].default_value = (0.12, 0.19, 0.28, 1)
-bg.inputs['Strength'].default_value = 0.38
+world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.003, 0.006, 0.022, 1)
+world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.22
 
-bpy.ops.object.light_add(type='SUN', location=(0,-8,12))
-sun = bpy.context.object
-sun.name='Early morning sun'
-sun.rotation_euler=(math.radians(24),math.radians(-18),math.radians(-28))
-sun.data.energy=1.4
-sun.data.angle=math.radians(12)
+# Build thousands of tiny octahedral stars into a few meshes. This is far
+# lighter than creating a separate Blender object for every star.
+def add_octa(verts, faces, x, y, z, radius):
+    base = len(verts)
+    verts.extend([
+        (x + radius, y, z), (x - radius, y, z),
+        (x, y + radius, z), (x, y - radius, z),
+        (x, y, z + radius * 0.72), (x, y, z - radius * 0.72),
+    ])
+    faces.extend([
+        (base, base + 2, base + 4), (base + 2, base + 1, base + 4),
+        (base + 1, base + 3, base + 4), (base + 3, base, base + 4),
+        (base + 2, base, base + 5), (base + 1, base + 2, base + 5),
+        (base + 3, base + 1, base + 5), (base, base + 3, base + 5),
+    ])
 
-bpy.ops.object.light_add(type='AREA', location=(-8,-5,10))
-fill=bpy.context.object
-fill.name='Cool sky fill'
-fill.data.energy=850
-fill.data.shape='DISK'
-fill.data.size=12
-fill.rotation_euler=(math.radians(25),0,math.radians(-22))
+def make_star_mesh(name, groups):
+    mesh = bpy.data.meshes.new(name + ' mesh')
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    for mat in star_mats:
+        mesh.materials.append(mat)
+    verts, faces, face_mats = [], [], []
+    for mat_index, points in enumerate(groups):
+        for x, y, z, radius in points:
+            before = len(faces)
+            add_octa(verts, faces, x, y, z, radius)
+            face_mats.extend([mat_index] * (len(faces) - before))
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    for poly, mat_index in zip(mesh.polygons, face_mats):
+        poly.material_index = mat_index
+    return obj
 
-# Camera: wide, calm composition with uncluttered space on the left.
-bpy.ops.object.camera_add(location=(0,-25,8.2))
-camera=bpy.context.object
-camera.name='BrightOS wallpaper camera'
-target=Vector((0,7,3.0))
-camera.rotation_euler=(target-camera.location).to_track_quat('-Z','Y').to_euler()
-camera.data.lens=42
-scene.camera=camera
+galaxy_groups = [[] for _ in star_mats]
+# Four logarithmic spiral arms, with a dense central bulge and scattered halo.
+for i in range(11500):
+    arm = random.randrange(4)
+    radius = min(9.0, random.gammavariate(2.1, 1.75))
+    angle = arm * (math.tau / 4.0) + radius * 0.78
+    angle += random.gauss(0.0, 0.12 + radius * 0.012)
+    radius += random.gauss(0.0, 0.16 + radius * 0.025)
+    x = 2.1 + math.cos(angle) * radius
+    y = math.sin(angle) * radius * 0.72
+    z = random.gauss(0.0, 0.12 + radius * 0.018)
+    size = random.uniform(0.009, 0.026) * (1.0 + 0.5 * (1.0 - radius / 9.0))
+    if radius < 2.0:
+        material = 2 if random.random() < 0.62 else 3
+    else:
+        material = random.choices([0, 1, 3, 4], [34, 25, 22, 19])[0]
+    galaxy_groups[material].append((x, y, z, size))
 
-# Very subtle title, treated like a quiet desktop signature.
-bpy.ops.object.text_add(location=(-8.4,-2.0,0.22), rotation=(math.radians(90),0,0))
-title=bpy.context.object
-title.name='BrightOS signature'
-title.data.body='BrightOS'
-title.data.size=0.72
-title.data.extrude=0.002
-title.data.bevel_depth=0.001
-title.data.materials.append(mark_mat)
+# A faint halo around the spiral, kept sparse so desktop icons remain readable.
+for i in range(1900):
+    angle = random.uniform(0.0, math.tau)
+    radius = random.uniform(7.5, 12.5)
+    x = 2.1 + math.cos(angle) * radius
+    y = math.sin(angle) * radius * 0.62
+    z = random.gauss(0.0, 0.22)
+    galaxy_groups[4].append((x, y, z, random.uniform(0.006, 0.014)))
+make_star_mesh('Spiral galaxy star field', galaxy_groups)
 
-# Keep the final render clean and avoid version-specific compositor APIs.
-scene.render.image_settings.color_mode='RGB'
-scene.render.filepath='assets/branding/brightos-wallpaper-3d.png'
-scene.render.resolution_percentage=100
-scene.render.resolution_x=1920
-scene.render.resolution_y=1080
-bpy.ops.wm.save_as_mainfile(filepath='assets/branding/brightos-wallpaper-scene.blend')
+# Thin, softly glowing spiral filaments suggest the dust lanes in the arms.
+for arm in range(4):
+    for strand in range(3):
+        curve = bpy.data.curves.new('Spiral dust filament', 'CURVE')
+        curve.dimensions = '3D'
+        curve.resolution_u = 2
+        curve.bevel_depth = (0.035, 0.060, 0.085)[strand]
+        curve.bevel_resolution = 3
+        spline = curve.splines.new('POLY')
+        count = 180
+        spline.points.add(count - 1)
+        for i in range(count):
+            t = i / (count - 1)
+            radius = 1.0 + t * 8.0
+            angle = arm * (math.tau / 4.0) + radius * 0.78
+            angle += (strand - 1) * 0.075 + math.sin(t * 31.0 + arm) * 0.025
+            x = 2.1 + math.cos(angle) * radius
+            y = math.sin(angle) * radius * 0.72
+            z = -0.10 + strand * 0.07 + math.sin(t * 17.0) * 0.035
+            spline.points[i].co = (x, y, z, 1.0)
+        obj = bpy.data.objects.new('Spiral nebula filament', curve)
+        bpy.context.collection.objects.link(obj)
+        obj.data.materials.append(arm_mats[(arm + strand) % len(arm_mats)])
+
+# The nucleus is a flattened glowing sphere with a small, brighter central core.
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1.0,
+                                     location=(2.1, 0.0, 0.0))
+nucleus = bpy.context.object
+nucleus.name = 'Galactic nucleus'
+nucleus.scale = (1.45, 1.05, 0.24)
+nucleus.data.materials.append(core_mat)
+bpy.ops.object.shade_smooth()
+
+# Background star field behind the galaxy.
+background_groups = [[] for _ in star_mats]
+for i in range(2600):
+    x = random.uniform(-17.0, 17.0)
+    y = random.uniform(-10.0, 10.0)
+    z = -1.8 - random.uniform(0.0, 1.0)
+    material = random.choices([0, 1, 3, 4], [18, 12, 24, 46])[0]
+    background_groups[material].append((x, y, z, random.uniform(0.004, 0.014)))
+make_star_mesh('Deep space star field', background_groups)
+
+# A few larger, very faint stars add depth without turning the wallpaper into glitter.
+for x, y, z, size in [(-7.5, 3.4, -1.0, 0.055), (10.8, 5.0, -1.2, 0.045),
+                      (-11.0, -4.2, -1.1, 0.05), (7.8, -6.0, -1.0, 0.04)]:
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=size,
+                                         location=(x, y, z))
+    obj = bpy.context.object
+    obj.name = 'Distant bright star'
+    obj.data.materials.append(star_mats[3])
+
+# Lighting gives the galaxy volume while keeping the outer space nearly black.
+bpy.ops.object.light_add(type='AREA', location=(2.1, 0.0, 8.0))
+key = bpy.context.object
+key.name = 'Cool galactic fill'
+key.data.energy = 700
+key.data.color = (0.30, 0.48, 1.0)
+key.data.shape = 'DISK'
+key.data.size = 9.0
+
+# Camera: a shallow angle reveals the thickness of the spiral disk.
+bpy.ops.object.camera_add(location=(0.0, -15.5, 17.0))
+camera = bpy.context.object
+camera.name = 'BrightOS galaxy camera'
+target = Vector((1.0, 0.0, 0.0))
+direction = target - camera.location
+camera.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+camera.data.type = 'ORTHO'
+camera.data.ortho_scale = 24.5
+scene.camera = camera
+camera.data.lens = 48
+
+# Subtle glow around the brightest stars and nucleus.
+scene.use_nodes = True
+nodes = scene.node_tree.nodes
+nodes.clear()
+render_layers = nodes.new('CompositorNodeRLayers')
+glare = nodes.new('CompositorNodeGlare')
+glare.glare_type = 'FOG_GLOW'
+glare.quality = 'HIGH'
+glare.threshold = 1.8
+glare.size = 7
+composite = nodes.new('CompositorNodeComposite')
+scene.node_tree.links.new(render_layers.outputs['Image'], glare.inputs['Image'])
+scene.node_tree.links.new(glare.outputs['Image'], composite.inputs['Image'])
+
+scene.render.image_settings.file_format = 'PNG'
+scene.render.filepath = '//assets/branding/brightos-wallpaper-3d.png'
+scene.render.resolution_x = 1920
+scene.render.resolution_y = 1080
+scene.render.resolution_percentage = 100
+scene.render.film_transparent = False
+scene.render.image_settings.color_mode = 'RGB'
+scene.render.image_settings.color_depth = '8'
+scene.render.resolution_percentage = 100
+scene.world.color = (0.003, 0.006, 0.022)
+
+# Save both the editable 3D scene and its rendered wallpaper.
+bpy.ops.wm.save_as_mainfile(filepath='//assets/branding/brightos-wallpaper-scene.blend')
 bpy.ops.render.render(write_still=True)
