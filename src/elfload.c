@@ -115,7 +115,7 @@ int elfload_load(int space_id, const void *image, u32 size,
         }
 
         segment_end = virtual_address + memory_size;
-        if (segment_end > 0xFFFFF000u + PAGE_SIZE) {
+        if (segment_end > 0xFFFFF000u) {
             (void)elfload_unload(space_id, loaded);
             return 0;
         }
