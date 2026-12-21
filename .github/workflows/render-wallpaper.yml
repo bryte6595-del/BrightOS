@@ -28,7 +28,7 @@ jobs:
       - name: Render the wallpaper
         run: |
           mkdir -p assets/branding
-          blender --background --python assets/branding/render-wallpaper.py
+          blender --background --python-exit-code 1 --python assets/branding/render-wallpaper.py
 
       - name: Save rendered artwork
         run: |
