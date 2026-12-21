@@ -1,4 +1,5 @@
 #include "mouse.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -69,6 +70,14 @@ static int mouse_command(u8 value)
     return inb(MOUSE_DATA) == 0xFAu;
 }
 
+static int mouse_failure(const char *stage)
+{
+    serial_write("BRIGHTOS_MOUSE_INIT_FAILED: ");
+    serial_write(stage);
+    serial_write("\\n");
+    return 0;
+}
+
 int mouse_init(void)
 {
     u8 config;
@@ -76,12 +85,15 @@ int mouse_init(void)
     packet_index = 0u;
     initialized = 0;
 
-    if (!controller_command(0xA8u) ||
-        !controller_command(0x20u) || !wait_output_full()) return 0;
+    if (!controller_command(0xA8u)) return mouse_failure("enable auxiliary port");
+    if (!controller_command(0x20u) || !wait_output_full())
+        return mouse_failure("read controller configuration");
     config = inb(MOUSE_DATA);
     config = (u8)((config | 2u) & (u8)~0x20u);
-    if (!controller_command(0x60u) || !controller_data(config)) return 0;
-    if (!mouse_command(0xF6u) || !mouse_command(0xF4u)) return 0;
+    if (!controller_command(0x60u) || !controller_data(config))
+        return mouse_failure("write controller configuration");
+    if (!mouse_command(0xF6u)) return mouse_failure("mouse defaults command not acknowledged");
+    if (!mouse_command(0xF4u)) return mouse_failure("mouse enable command not acknowledged");
 
     /* Enable the cascade line and slave IRQ4 (the PS/2 mouse IRQ12). */
     {
