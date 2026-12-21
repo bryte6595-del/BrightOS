@@ -459,11 +459,15 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
     }
 
     existing = fat16_find_root(name, &existing_file);
-    if (existing != 0) {
-        return 0; /* v1 creates new files only; it never truncates existing data. */
+    if (existing < 0) {
+        return 0;
     }
 
-    /* Locate a free root-directory entry, respecting the BPB entry count. */
+    /*
+     * Reuse an existing file's directory slot when replacing it. New data is
+     * allocated separately and published only after all writes succeed, so
+     * the old file remains readable until the replacement is committed.
+     */
     for (sector_index = 0u; sector_index < root_dir_sectors && !slot_found;
          ++sector_index) {
         u32 entry_index;
@@ -481,27 +485,58 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
                                  entry_index;
             const u8 *entry =
                 &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+            int matches = 1;
+            u32 name_index;
 
-            if (absolute_entry >= root_entry_count) {
+            if (absolute_entry >= root_entry_count ||
+                entry[0] == FAT16_END_OF_DIR) {
                 break;
             }
-            if (entry[0] == FAT16_END_OF_DIR || entry[0] == FAT16_DELETED) {
+            if (entry[0] == FAT16_DELETED ||
+                entry[11] == FAT16_ATTR_LONG_NAME ||
+                (existing == 1 && !is_regular_file(entry))) {
+                continue;
+            }
+
+            for (name_index = 0u; name_index < 11u; ++name_index) {
+                if (entry[name_index] != short_name[name_index]) {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (matches && existing == 0) {
+                return 0; /* A directory or non-regular entry already owns this name. */
+            }
+            if (matches && existing == 1) {
                 slot_lba = volume_start_lba + first_root_sector + sector_index;
                 slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
                 slot_found = 1;
                 break;
             }
-            if (entry[11] != FAT16_ATTR_LONG_NAME) {
-                u32 name_index;
-                int matches = 1;
-                for (name_index = 0u; name_index < 11u; ++name_index) {
-                    if (entry[name_index] != short_name[name_index]) {
-                        matches = 0;
-                        break;
-                    }
-                }
-                if (matches) {
-                    return 0;
+            if (!matches && existing == 0 &&
+                (entry[0] == FAT16_END_OF_DIR || entry[0] == FAT16_DELETED)) {
+                slot_lba = volume_start_lba + first_root_sector + sector_index;
+                slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
+                slot_found = 1;
+                break;
+            }
+        }
+
+        if (existing == 0 && !slot_found) {
+            for (entry_index = 0u;
+                 entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+                 ++entry_index) {
+                u32 absolute_entry = sector_index *
+                    (FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE) + entry_index;
+                const u8 *entry =
+                    &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+                if (absolute_entry < root_entry_count &&
+                    (entry[0] == FAT16_END_OF_DIR ||
+                     entry[0] == FAT16_DELETED)) {
+                    slot_lba = volume_start_lba + first_root_sector + sector_index;
+                    slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
+                    slot_found = 1;
+                    break;
                 }
             }
         }
@@ -609,6 +644,35 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
             (void)write_fat_entry(write_clusters[index], 0u);
         }
         return 0;
+    }
+
+    /*
+     * The directory entry now points at the complete replacement. Reclaim
+     * the previous chain afterwards; a reclaim failure leaks space but cannot
+     * make the newly committed file point at freed clusters.
+     */
+    if (existing == 1 && existing_file.first_cluster >= 2u &&
+        existing_file.first_cluster < cluster_count + 2u) {
+        u32 old_cluster = existing_file.first_cluster;
+        u32 steps = 0u;
+        while (steps++ < cluster_count && old_cluster >= 2u &&
+               old_cluster < cluster_count + 2u) {
+            u16 next_cluster;
+            if (!read_fat_entry(old_cluster, &next_cluster)) {
+                break;
+            }
+            if (!write_fat_entry(old_cluster, 0u)) {
+                break;
+            }
+            if (next_cluster >= FAT16_EOC_MIN) {
+                break;
+            }
+            if (next_cluster == FAT16_BAD_CLUSTER || next_cluster < 2u ||
+                next_cluster >= cluster_count + 2u) {
+                break;
+            }
+            old_cluster = next_cluster;
+        }
     }
 
     return 1;

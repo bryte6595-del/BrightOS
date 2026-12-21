@@ -101,6 +101,8 @@ set +e
     send_text "cat hello"
     send_text "write newtxt brightos writable fat16 test"
     send_text "cat newtxt"
+    send_text "write newtxt replacement content verified"
+    send_text "cat newtxt"
     send_text "mkdir docs"
     send_text "ls"
     send_text "ls docs"
@@ -144,6 +146,7 @@ if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active.
    ! grep -q "BrightOS ELF user process OK" "$LOG_PATH" ||\
    ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH" ||\
    ! grep -q "brightos writable fat16 test" "$LOG_PATH" ||\
+   ! grep -q "replacement content verified" "$LOG_PATH" ||\
    ! grep -qi "docs/" "$LOG_PATH"; then
     echo "ERROR: FAT16 text file or BRX application output was not read correctly." >&2
     exit 1
