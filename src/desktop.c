@@ -262,6 +262,7 @@ static void open_root_file(u32 selection)
     opened_file_name[sizeof(opened_file_name) - 1u] = '\0';
     file_contents_size = bytes_read;
     file_view_active = 1;
+    serial_write("BRIGHTOS_DESKTOP_FILE_OPEN_OK\n");
 }
 
 static void draw_file_contents(u32 x, u32 y)
