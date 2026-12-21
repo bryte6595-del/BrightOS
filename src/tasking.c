@@ -21,6 +21,7 @@ typedef unsigned int u32;
 #define TASK_STATE_RUNNING 2u
 #define TASK_STATE_DEAD 3u
 #define TASK_STATE_BUILDING 4u
+#define TASK_STATE_ZOMBIE 5u
 #define TASK_NO_ADDRESS_SPACE 0xFFFFFFFFu
 #define USER_CODE_ADDRESS 0xC0000000u
 #define USER_STACK_ADDRESS 0xC0002000u
@@ -35,6 +36,10 @@ struct task {
     u32 address_space_id;
     u32 is_user;
     task_entry_t entry;
+    task_user_cleanup_t user_cleanup;
+    void *user_cleanup_context;
+    u32 cleanup_done;
+    u32 address_space_released;
 };
 
 struct task_interrupt_frame {
@@ -100,6 +105,10 @@ void tasking_init(void)
         tasks[index].address_space_id = TASK_NO_ADDRESS_SPACE;
         tasks[index].is_user = 0u;
         tasks[index].entry = (task_entry_t)0;
+        tasks[index].user_cleanup = (task_user_cleanup_t)0;
+        tasks[index].user_cleanup_context = (void *)0;
+        tasks[index].cleanup_done = 0u;
+        tasks[index].address_space_released = 0u;
     }
 
     tasks[0].state = TASK_STATE_RUNNING;
@@ -156,6 +165,10 @@ int task_create(task_entry_t entry)
             tasks[slot].address_space_id = TASK_NO_ADDRESS_SPACE;
             tasks[slot].is_user = 0u;
             tasks[slot].entry = entry;
+            tasks[slot].user_cleanup = (task_user_cleanup_t)0;
+            tasks[slot].user_cleanup_context = (void *)0;
+            tasks[slot].cleanup_done = 0u;
+            tasks[slot].address_space_released = 0u;
             /* Publish READY last so IRQ0 cannot observe a half-built task. */
             tasks[slot].state = TASK_STATE_READY;
             return (int)tasks[slot].id;
@@ -165,8 +178,10 @@ int task_create(task_entry_t entry)
     return -1;
 }
 
-int task_create_user(task_u32 entry, task_u32 user_stack,
-                     int address_space_id)
+static int task_create_user_internal(task_u32 entry, task_u32 user_stack,
+                                      int address_space_id,
+                                      task_user_cleanup_t cleanup,
+                                      void *context)
 {
     u32 slot;
     u32 physical;
@@ -220,6 +235,10 @@ int task_create_user(task_u32 entry, task_u32 user_stack,
             tasks[slot].address_space_id = (u32)address_space_id;
             tasks[slot].is_user = 1u;
             tasks[slot].entry = (task_entry_t)0;
+            tasks[slot].user_cleanup = cleanup;
+            tasks[slot].user_cleanup_context = context;
+            tasks[slot].cleanup_done = 0u;
+            tasks[slot].address_space_released = 0u;
             tasks[slot].state = TASK_STATE_READY;
             return (int)tasks[slot].id;
         }
@@ -229,12 +248,77 @@ int task_create_user(task_u32 entry, task_u32 user_stack,
     return -1;
 }
 
+int task_create_user(task_u32 entry, task_u32 user_stack,
+                     int address_space_id)
+{
+    return task_create_user_internal(entry, user_stack, address_space_id,
+                                     (task_user_cleanup_t)0, (void *)0);
+}
+
+int task_create_user_owned(task_u32 entry, task_u32 user_stack,
+                           int address_space_id,
+                           task_user_cleanup_t cleanup, void *context)
+{
+    if (cleanup == (task_user_cleanup_t)0 || context == (void *)0) {
+        return -1;
+    }
+    return task_create_user_internal(entry, user_stack, address_space_id,
+                                     cleanup, context);
+}
+
+static void tasking_reap_zombies(void)
+{
+    u32 index;
+
+    for (index = 1u; index < TASK_MAX_COUNT; ++index) {
+        struct task *task = &tasks[index];
+        int space_id;
+
+        if (task->state != TASK_STATE_ZOMBIE) {
+            continue;
+        }
+        space_id = (int)task->address_space_id;
+
+        /* Never free mappings while this address space is still active. */
+        if (tasks[current_task].is_user != 0u &&
+            tasks[current_task].address_space_id == task->address_space_id) {
+            continue;
+        }
+
+        if (task->cleanup_done == 0u) {
+            if (!task->user_cleanup(space_id, task->user_cleanup_context)) {
+                continue;
+            }
+            task->cleanup_done = 1u;
+        }
+
+        if (task->address_space_released == 0u) {
+            if (!paging_space_release(space_id)) {
+                continue;
+            }
+            task->address_space_released = 1u;
+        }
+
+        if (!paging_space_destroy(space_id)) {
+            continue;
+        }
+
+        task->user_cleanup = (task_user_cleanup_t)0;
+        task->user_cleanup_context = (void *)0;
+        task->state = TASK_STATE_DEAD;
+    }
+}
+
 void tasking_terminate_current(void)
 {
     if (current_task != 0u && tasks[current_task].is_user != 0u &&
         tasks[current_task].state == TASK_STATE_RUNNING) {
-        tasks[current_task].state = TASK_STATE_DEAD;
-        (void)paging_space_release((int)tasks[current_task].address_space_id);
+        if (tasks[current_task].user_cleanup != (task_user_cleanup_t)0) {
+            tasks[current_task].state = TASK_STATE_ZOMBIE;
+        } else {
+            tasks[current_task].state = TASK_STATE_DEAD;
+            (void)paging_space_release((int)tasks[current_task].address_space_id);
+        }
         ++user_exit_count;
     }
 }
@@ -243,8 +327,12 @@ void tasking_user_fault_current(void)
 {
     if (current_task != 0u && tasks[current_task].is_user != 0u &&
         tasks[current_task].state == TASK_STATE_RUNNING) {
-        tasks[current_task].state = TASK_STATE_DEAD;
-        (void)paging_space_release((int)tasks[current_task].address_space_id);
+        if (tasks[current_task].user_cleanup != (task_user_cleanup_t)0) {
+            tasks[current_task].state = TASK_STATE_ZOMBIE;
+        } else {
+            tasks[current_task].state = TASK_STATE_DEAD;
+            (void)paging_space_release((int)tasks[current_task].address_space_id);
+        }
         ++user_exit_count;
         ++user_fault_count;
     }
@@ -352,6 +440,7 @@ void *tasking_preempt(void *frame_pointer)
         }
     }
     ++tss_stack_switch_count;
+    tasking_reap_zombies();
     return (void *)tasks[next_task].saved_irq_esp;
 }
 
