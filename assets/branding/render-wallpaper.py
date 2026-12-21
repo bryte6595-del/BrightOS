@@ -1,12 +1,14 @@
 import bpy
 import math
 import random
+import os
 from mathutils import Vector
 
 # BrightOS Galaxy: a restrained, physically lit spiral galaxy.
 # Everything is generated locally in Blender; no external textures or downloads.
 
 random.seed(6595)
+ASSET_DIR = os.path.dirname(os.path.abspath(__file__))
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
@@ -20,7 +22,7 @@ scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.image_settings.color_depth = '8'
-scene.render.filepath = '//assets/branding/brightos-wallpaper-3d.png'
+scene.render.filepath = os.path.join(ASSET_DIR, 'brightos-wallpaper-3d.png')
 scene.render.film_transparent = False
 scene.view_settings.view_transform = 'AgX'
 
@@ -193,31 +195,8 @@ camera.data.ortho_scale = 24.5
 scene.camera = camera
 camera.data.lens = 48
 
-# Subtle glow around the brightest stars and nucleus.
-scene.use_nodes = True
-nodes = scene.node_tree.nodes
-nodes.clear()
-render_layers = nodes.new('CompositorNodeRLayers')
-glare = nodes.new('CompositorNodeGlare')
-glare.glare_type = 'FOG_GLOW'
-glare.quality = 'HIGH'
-glare.threshold = 1.8
-glare.size = 7
-composite = nodes.new('CompositorNodeComposite')
-scene.node_tree.links.new(render_layers.outputs['Image'], glare.inputs['Image'])
-scene.node_tree.links.new(glare.outputs['Image'], composite.inputs['Image'])
-
-scene.render.image_settings.file_format = 'PNG'
-scene.render.filepath = '//assets/branding/brightos-wallpaper-3d.png'
-scene.render.resolution_x = 1920
-scene.render.resolution_y = 1080
-scene.render.resolution_percentage = 100
-scene.render.film_transparent = False
-scene.render.image_settings.color_mode = 'RGB'
-scene.render.image_settings.color_depth = '8'
-scene.render.resolution_percentage = 100
-scene.world.color = (0.003, 0.006, 0.022)
+# Emissive stars and nebula filaments provide the restrained glow.
 
 # Save both the editable 3D scene and its rendered wallpaper.
-bpy.ops.wm.save_as_mainfile(filepath='//assets/branding/brightos-wallpaper-scene.blend')
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ASSET_DIR, 'brightos-wallpaper-scene.blend'))
 bpy.ops.render.render(write_still=True)
