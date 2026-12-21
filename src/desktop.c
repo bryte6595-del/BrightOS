@@ -331,9 +331,9 @@ void desktop_run(void)
     previous_buttons = 0u;
     keyboard_init();
     mouse_available = mouse_init();
-    serial_write(mouse_available ? "BRIGHTOS_MOUSE_OK\\n" : "BRIGHTOS_MOUSE_UNAVAILABLE\\n");
+    serial_write(mouse_available ? "BRIGHTOS_MOUSE_OK\n" : "BRIGHTOS_MOUSE_UNAVAILABLE\n");
     redraw();
-    serial_write("BRIGHTOS_DESKTOP_READY\\n");
+    serial_write("BRIGHTOS_DESKTOP_READY\n");
 
     for (;;) {
         int key = keyboard_getchar();
