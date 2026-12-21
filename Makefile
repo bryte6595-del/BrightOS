@@ -59,6 +59,9 @@ $(BUILD)/kernel.o: src/kernel.c src/elf32.h src/pmm.h src/gdt.h src/syscall.h sr
 $(BUILD)/elf32.o: src/elf32.c src/elf32.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/elfload.o: src/elfload.c src/elfload.h src/elf32.h src/paging.h src/pmm.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -107,8 +110,8 @@ $(BUILD)/tasking.o: src/tasking.c src/tasking.h src/gdt.h src/paging.h src/pmm.h
 $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/pmm.h src/tasking.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/pci.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/pci.o
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/pci.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/pci.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
