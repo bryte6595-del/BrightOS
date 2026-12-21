@@ -177,9 +177,9 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BRIGHTOS_BOOT_OK\n");
 
     if (graphics_is_active()) {
-        serial_write("BRIGHTOS_DESKTOP_STARTING\\n");
+        serial_write("BRIGHTOS_DESKTOP_STARTING\n");
         desktop_run();
-        serial_write("BRIGHTOS_DESKTOP_EXITED\\n");
+        serial_write("BRIGHTOS_DESKTOP_EXITED\n");
     }
 
     shell_run();
