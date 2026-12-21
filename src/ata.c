@@ -105,26 +105,6 @@ static int wait_data_ready(void)
     return 0;
 }
 
-/* A write is complete only after the device drops both BSY and DRQ. */
-static int wait_command_complete(void)
-{
-    u32 count;
-
-    for (count = 0u; count < ATA_WAIT_LIMIT; ++count) {
-        u8 status = inb(ATA_STATUS);
-
-        if (status == 0u || status == 0xFFu ||
-            (status & (ATA_STATUS_ERR | ATA_STATUS_DF)) != 0u) {
-            return 0;
-        }
-
-        if ((status & (ATA_STATUS_BSY | ATA_STATUS_DRQ)) == 0u) {
-            return 1;
-        }
-    }
-
-    return 0;
-}
 
 int ata_init(void)
 {
