@@ -171,9 +171,9 @@ static void draw_file_listing(u32 x, u32 y)
 
     for (index = 0u; index < sizeof(listing) && row < 13u; ++index) {
         char ch = listing[index];
-        if (ch == '\${c}') break;
-        if (ch == '\${c}' || ch == '\${c}') {
-            line[column] = '\${c}';
+        if (ch == '\0') break;
+        if (ch == '\0' || ch == '\0') {
+            line[column] = '\0';
             if (column != 0u) text(x, y + row * 17u, line, fg, bg);
             ++row;
             column = 0u;
@@ -182,7 +182,7 @@ static void draw_file_listing(u32 x, u32 y)
         }
     }
     if (column != 0u && row < 13u) {
-        line[column] = '\${c}';
+        line[column] = '\0';
         text(x, y + row * 17u, line, fg, bg);
     }
 }
