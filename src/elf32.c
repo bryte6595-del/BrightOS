@@ -74,13 +74,13 @@ int elf32_validate(const void *image, u32 size, elf32_info_t *info) {
 }
 
 int elf32_self_test(void) {
-    u8 b[84]; elf32_info_t info; u32 i;
+    u8 b[88]; elf32_info_t info; u32 i;
     for(i=0u;i<sizeof(b);++i)b[i]=0u;
     b[0]=0x7Fu;b[1]='E';b[2]='L';b[3]='F';b[4]=1u;b[5]=1u;b[6]=1u;
     w16(b+16,2u);w16(b+18,3u);w32(b+20,1u);w32(b+24,USER_BASE);
     w32(b+28,EH);w16(b+40,EH);w16(b+42,PH);w16(b+44,1u);
     w32(b+52,PT_LOAD);w32(b+56,84u);w32(b+60,USER_BASE);
-    w32(b+68,0u);w32(b+72,16u);w32(b+76,PF_X|4u);w32(b+80,1u);
+    w32(b+68,4u);w32(b+72,16u);w32(b+76,PF_X|4u);w32(b+80,1u);\n    b[84]=0x90u;b[85]=0x90u;b[86]=0xC3u;b[87]=0x90u;
     if(!elf32_validate(b,sizeof(b),&info) || info.entry!=USER_BASE ||
        info.program_header_count!=1u || info.load_segment_count!=1u) return 0;
     b[0]=0u;if(elf32_validate(b,sizeof(b),0))return 0;b[0]=0x7Fu;
