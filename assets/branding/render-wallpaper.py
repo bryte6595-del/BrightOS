@@ -136,10 +136,10 @@ g = glass.node_tree.nodes.get("Principled BSDF")
 g.inputs["Base Color"].default_value = (0.48, 0.68, 0.82, 1.0)
 g.inputs["Metallic"].default_value = 0.0
 g.inputs["Roughness"].default_value = 0.075
-g.inputs["Transmission"].default_value = 1.0
+(g.inputs.get("Transmission Weight") or g.inputs.get("Transmission")).default_value = 1.0
 g.inputs["IOR"].default_value = 1.46
-g.inputs["Coat Weight"].default_value = 0.32
-g.inputs["Coat Roughness"].default_value = 0.08
+(g.inputs.get("Coat Weight") or g.inputs.get("Clearcoat")).default_value = 0.32
+(g.inputs.get("Coat Roughness") or g.inputs.get("Clearcoat Roughness")).default_value = 0.08
 
 bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64, radius=0.57, location=(CX, CY, CZ))
 crystal = bpy.context.object
