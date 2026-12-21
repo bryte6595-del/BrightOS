@@ -48,20 +48,18 @@ python3 - <<'PY'
 import pathlib
 import struct
 
-message = b"BrightOS ELF user process OK\\n"
+message = b"BrightOS ELF user process OK" + bytes([10])
 entry = 0xC0000054
-message_address = entry + 27
 code = (
-    b"\\xB8\\x03\\x00\\x00\\x00" +
-    b"\\xBB" + struct.pack("<I", message_address) +
-    b"\\xB9" + struct.pack("<I", len(message)) +
-    b"\\xCD\\x80" +
-    b"\\xB8\\x02\\x00\\x00\\x00" +
-    b"\\xCD\\x80" +
-    b"\\xEB\\xFE"
+    bytes.fromhex("b8 03 00 00 00 bb 00 00 00 00 b9") +
+    struct.pack("<I", len(message)) +
+    bytes.fromhex("cd 80 b8 02 00 00 00 cd 80 eb fe")
 )
+message_address = entry + len(code)
+struct.pack_into("<I", bytearray(code), 0, 0) if False else None
+code = code[:6] + struct.pack("<I", message_address) + code[10:]
 payload = bytearray(84 + len(code) + len(message))
-payload[:16] = b"\\x7fELF\\x01\\x01\\x01" + bytes(9)
+payload[:16] = bytes.fromhex("7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00")
 struct.pack_into("<HHIIIIIHHHHHH", payload, 16,
                  2, 3, 1, entry, 52, 0, 0,
                  52, 32, 1, 0, 0, 0)
@@ -107,6 +105,7 @@ set +e
     send_text "ls"
     send_text "ls docs"
     send_text "run hello"
+    send_text "exec hello.elf"
     send_text "uptime"
     printf 'quit\n'
 } | timeout 75s qemu-system-i386 \
@@ -138,6 +137,7 @@ fi
 if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active." "$LOG_PATH" ||
    ! grep -q "BrightOS FAT16 partition test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH" ||\
+   ! grep -q "BrightOS ELF user process OK" "$LOG_PATH" ||\
    ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH" ||\
    ! grep -q "brightos writable fat16 test" "$LOG_PATH" ||\
    ! grep -qi "docs/" "$LOG_PATH"; then
