@@ -11,6 +11,7 @@
 #include "tasking.h"
 #include "brx.h"
 #include "pci.h"
+#include "process.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -89,7 +90,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -277,6 +278,13 @@ static void shell_execute(const char *command)
             serial_write("BRIGHTOS_SHELL_RUN_OK\n");
         } else {
             shell_write("Application failed to load or execute.\n");
+        }
+    } else if (string_starts_with(command, "exec ") && command[5] != '\0') {
+        int process_id = process_exec(command + 5);
+        if (process_id >= 0) {
+            shell_write_dec("Started ELF process ID: ", (u32)process_id);
+        } else {
+            shell_write("ELF executable could not be loaded or started.\n");
         }
     } else if (string_equal(command, "uptime")) {
         shell_write_dec("Timer ticks: ", timer_ticks());
