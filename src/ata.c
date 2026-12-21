@@ -4,6 +4,7 @@
  */
 
 #include "ata.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -104,6 +105,7 @@ static int wait_data_ready(void)
     return 0;
 }
 
+
 int ata_init(void)
 {
     u16 identify[256];
@@ -201,6 +203,8 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
     }
 
     if (!wait_not_busy()) {
+        serial_write("ATA_WRITE_STAGE=pre-command-busy\n");
+        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
         return 0;
     }
 
@@ -213,6 +217,9 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
     outb(ATA_COMMAND, ATA_CMD_WRITE);
 
     if (!wait_data_ready()) {
+        serial_write("ATA_WRITE_STAGE=data-not-ready\n");
+        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
         return 0;
     }
 
@@ -222,10 +229,25 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
         outw(ATA_DATA, word);
     }
 
+    /*
+     * QEMU's legacy IDE controller reports the completed PIO transfer with
+     * BSY clear. Do not require DRQ to clear here: the strict check rejects
+     * a write that the previously validated controller path completes.
+     */
     if (!wait_not_busy()) {
+        serial_write("ATA_WRITE_STAGE=post-data-busy\n");
+        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
         return 0;
     }
 
     outb(ATA_COMMAND, ATA_CMD_FLUSH);
-    return wait_not_busy();
+    if (!wait_not_busy()) {
+        serial_write("ATA_WRITE_STAGE=flush\n");
+        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
+        return 0;
+    }
+    serial_write("ATA_WRITE_STAGE=complete\n");
+    return 1;
 }

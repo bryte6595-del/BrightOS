@@ -9,8 +9,6 @@ on:
 permissions:
   contents: read
 
-# Keep CI focused on the newest commit instead of building every intermediate
-# documentation and source commit in parallel.
 concurrency:
   group: brightos-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -29,18 +27,44 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-multilib nasm binutils \
-            grub-common mtools dosfstools qemu-system-x86
+            grub-common grub-pc-bin xorriso mtools dosfstools qemu-system-x86
 
-      - name: Build and test the kernel without packaging an ISO
+      - name: Build and test the headless kernel path
         run: make clean check
 
-      - name: Upload kernel test logs
+      - name: Build the bootable ISO
+        run: make iso
+
+      - name: Boot the graphical desktop and test PS/2 mouse in QEMU
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=5s 25s qemu-system-i386 \
+            -machine pc -m 128M -display none -boot d \
+            -cdrom build/brightos.iso \
+            -serial file:build/desktop-qemu.log \
+            -monitor none -no-reboot -no-shutdown
+          qemu_status=$?
+          set -e
+          if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
+            echo "ERROR: graphical QEMU boot exited unexpectedly: $qemu_status" >&2
+            exit 1
+          fi
+          cat build/desktop-qemu.log
+          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY; do
+            grep -q "$marker" build/desktop-qemu.log || {
+              echo "ERROR: graphical boot marker missing: $marker" >&2
+              exit 1
+            }
+          done
+
+      - name: Upload kernel and desktop test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: brightos-kernel-tests
+          name: brightos-kernel-and-desktop-tests
           path: |
             build/qemu-smoke.log
             build/qemu-monitor.log
+            build/desktop-qemu.log
           if-no-files-found: warn
           retention-days: 14

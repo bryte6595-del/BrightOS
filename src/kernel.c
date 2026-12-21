@@ -20,6 +20,7 @@
 #include "brx.h"
 #include "graphics.h"
 #include "pci.h"
+#include "desktop.h"
 
 typedef unsigned int u32;
 
@@ -174,6 +175,12 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BRIGHTOS_IRQ_OK\n");
     serial_write("BrightOS: interrupt and timer self-test passed.\n");
     serial_write("BRIGHTOS_BOOT_OK\n");
+
+    if (graphics_is_active()) {
+        serial_write("BRIGHTOS_DESKTOP_STARTING\n");
+        desktop_run();
+        serial_write("BRIGHTOS_DESKTOP_EXITED\n");
+    }
 
     shell_run();
 }

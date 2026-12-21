@@ -441,3 +441,84 @@ void graphics_console_scroll(void)
     fill_rect(0u, last_row - GRAPHICS_CELL_HEIGHT, framebuffer_width,
               GRAPHICS_CELL_HEIGHT, color_background);
 }
+
+
+graphics_u32 graphics_width(void)
+{
+    return framebuffer_width;
+}
+
+graphics_u32 graphics_height(void)
+{
+    return framebuffer_height;
+}
+
+graphics_u32 graphics_color(u8 red, u8 green, u8 blue)
+{
+    return pack_rgb(red, green, blue);
+}
+
+void graphics_fill(graphics_u32 x, graphics_u32 y, graphics_u32 width,
+                   graphics_u32 height, graphics_u32 color)
+{
+    fill_rect(x, y, width, height, color);
+}
+
+void graphics_line(graphics_u32 x0, graphics_u32 y0,
+                   graphics_u32 x1, graphics_u32 y1,
+                   graphics_u32 color)
+{
+    int x;
+    int y;
+    int end_x;
+    int end_y;
+    int dx;
+    int sx;
+    int dy_abs;
+    int dy;
+    int sy;
+    int error;
+
+    if (!active || framebuffer_width == 0u || framebuffer_height == 0u) {
+        return;
+    }
+    if (x0 >= framebuffer_width) x0 = framebuffer_width - 1u;
+    if (x1 >= framebuffer_width) x1 = framebuffer_width - 1u;
+    if (y0 >= framebuffer_height) y0 = framebuffer_height - 1u;
+    if (y1 >= framebuffer_height) y1 = framebuffer_height - 1u;
+
+    x = (int)x0;
+    y = (int)y0;
+    end_x = (int)x1;
+    end_y = (int)y1;
+    dx = end_x >= x ? end_x - x : x - end_x;
+    sx = x < end_x ? 1 : -1;
+    dy_abs = end_y >= y ? end_y - y : y - end_y;
+    dy = -dy_abs;
+    sy = y < end_y ? 1 : -1;
+    error = dx + dy;
+
+    for (;;) {
+        framebuffer[(u32)y * framebuffer_pitch_pixels + (u32)x] = color;
+        if (x == end_x && y == end_y) break;
+        {
+            int twice_error = 2 * error;
+            if (twice_error >= dy) {
+                error += dy;
+                x += sx;
+            }
+            if (twice_error <= dx) {
+                error += dx;
+                y += sy;
+            }
+        }
+    }
+}
+
+void graphics_text(graphics_u32 x, graphics_u32 y, const char *text,
+                   graphics_u32 foreground, graphics_u32 background)
+{
+    if (active && text != (const char *)0) {
+        draw_text(x, y, text, foreground, background);
+    }
+}

@@ -3,6 +3,7 @@
 #include "syscall.h"
 #include "gdt.h"
 #include "serial.h"
+#include "mouse.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -242,6 +243,8 @@ struct interrupt_registers *interrupt_dispatch(struct interrupt_registers *regis
         registers = (struct interrupt_registers *)tasking_preempt(registers);
     } else if (number == 33u) {
         keyboard_queue_push(inb(KEYBOARD_DATA));
+    } else if (number == 44u) {
+        mouse_irq_byte(inb(KEYBOARD_DATA));
     }
 
     if (number >= 32u && number <= 47u) {
