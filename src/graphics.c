@@ -411,6 +411,16 @@ int graphics_is_active(void)
     return active;
 }
 
+graphics_u32 graphics_width(void)
+{
+    return active ? framebuffer_width : 0u;
+}
+
+graphics_u32 graphics_height(void)
+{
+    return active ? framebuffer_height : 0u;
+}
+
 int graphics_self_test(void)
 {
     volatile u32 *pixel;
