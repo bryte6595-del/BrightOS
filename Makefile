@@ -83,7 +83,7 @@ $(BUILD)/graphics.o: src/graphics.c src/graphics.h | $(BUILD)
 $(BUILD)/mouse.o: src/mouse.c src/mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h | $(BUILD)
+$(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
