@@ -504,6 +504,9 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
                     break;
                 }
             }
+            if (matches && existing == 0) {
+                return 0; /* A directory or non-regular entry already owns this name. */
+            }
             if (matches && existing == 1) {
                 slot_lba = volume_start_lba + first_root_sector + sector_index;
                 slot_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
