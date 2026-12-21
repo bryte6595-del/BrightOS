@@ -5,6 +5,8 @@ typedef unsigned int graphics_u32;
 
 int graphics_init(graphics_u32 multiboot_info_address);
 int graphics_is_active(void);
+graphics_u32 graphics_width(void);
+graphics_u32 graphics_height(void);
 int graphics_self_test(void);
 
 graphics_u32 graphics_color_rgb(unsigned char red, unsigned char green,
