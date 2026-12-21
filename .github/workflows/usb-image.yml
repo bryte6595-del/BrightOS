@@ -6,9 +6,6 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/usb-image.yml"
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read
