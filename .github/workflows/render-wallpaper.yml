@@ -3,6 +3,7 @@ name: Render BrightOS 3D wallpaper
 on:
   push:
     branches:
+      - main
       - feature/brightos-desktop-foundation
     paths:
       - 'assets/branding/render-wallpaper.py'
