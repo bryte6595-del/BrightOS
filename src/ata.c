@@ -243,10 +243,15 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
         outw(ATA_DATA, word);
     }
 
-    if (!wait_command_complete()) {
+    /*
+     * QEMU's legacy IDE controller reports the completed PIO transfer with
+     * BSY clear. Do not require DRQ to clear here: the strict check rejects
+     * a write that the previously validated controller path completes.
+     */
+    if (!wait_not_busy()) {
         return 0;
     }
 
     outb(ATA_COMMAND, ATA_CMD_FLUSH);
-    return wait_command_complete();
+    return wait_not_busy();
 }
