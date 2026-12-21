@@ -107,13 +107,23 @@ int mouse_init(void)
     packet_index = 0u;
     initialized = 0;
 
-    if (!controller_command(0xA8u)) return mouse_failure("enable auxiliary port");
+    /*
+     * Quiesce both PS/2 ports before touching the controller configuration.
+     * This is the ordering expected by real i8042 controllers and QEMU's PC
+     * machine: drain stale output, read the command byte, then enable AUX.
+     */
+    if (!controller_command(0xADu) || !controller_command(0xA7u))
+        return mouse_failure("disable PS/2 ports");
+    while ((inb(MOUSE_STATUS) & 1u) != 0u) (void)inb(MOUSE_DATA);
+
     if (!controller_command(0x20u) || !wait_output_full())
         return mouse_failure("read controller configuration");
     config = inb(MOUSE_DATA);
     config = (u8)((config | 2u) & (u8)~0x20u);
     if (!controller_command(0x60u) || !controller_data(config))
         return mouse_failure("write controller configuration");
+    if (!controller_command(0xA8u))
+        return mouse_failure("enable auxiliary port");
     if (!mouse_command(0xF6u)) return mouse_failure("mouse defaults command not acknowledged");
     if (!mouse_command(0xF4u)) return mouse_failure("mouse enable command not acknowledged");
 
