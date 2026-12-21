@@ -625,6 +625,7 @@ int fat16_create_root_directory(const char *name)
 
     if (!mounted || name == (const char *)0 ||
         !make_short_name(name, short_name)) {
+        serial_write("FAT16_MKDIR_FAIL_VALIDATE\n");
         return 0;
     }
 
@@ -646,6 +647,7 @@ int fat16_create_root_directory(const char *name)
 
         if (!ata_read_sector(volume_start_lba + first_root_sector +
                              slot_sector_index, sector_buffer)) {
+            serial_write("FAT16_MKDIR_FAIL_ROOT_READ\n");
             return 0;
         }
 
@@ -678,6 +680,7 @@ int fat16_create_root_directory(const char *name)
                     }
                 }
                 if (matches) {
+                    serial_write("FAT16_MKDIR_FAIL_DUPLICATE\n");
                     return 0;
                 }
             }
@@ -685,6 +688,7 @@ int fat16_create_root_directory(const char *name)
     }
 
     if (!slot_found) {
+        serial_write("FAT16_MKDIR_FAIL_NO_ROOT_SLOT\n");
         return 0;
     }
 
@@ -692,6 +696,7 @@ int fat16_create_root_directory(const char *name)
     for (index = 2u; index < cluster_count + 2u; ++index) {
         u16 value;
         if (!read_fat_entry(index, &value)) {
+            serial_write("FAT16_MKDIR_FAIL_FAT_READ\n");
             return 0;
         }
         if (value == 0u) {
@@ -700,6 +705,7 @@ int fat16_create_root_directory(const char *name)
         }
     }
     if (new_cluster == 0u) {
+        serial_write("FAT16_MKDIR_FAIL_NO_CLUSTER\n");
         return 0;
     }
 
@@ -739,13 +745,19 @@ int fat16_create_root_directory(const char *name)
 
             if (lba >= total_sectors ||
                 !ata_write_sector(volume_start_lba + lba, sector_buffer)) {
+                serial_write("FAT16_MKDIR_FAIL_CLUSTER_WRITE\n");
                 return 0;
             }
         }
     }
 
-    if (!write_fat_entry(new_cluster, FAT16_EOC_MIN) ||
-        !ata_read_sector(slot_lba, sector_buffer)) {
+    if (!write_fat_entry(new_cluster, FAT16_EOC_MIN)) {
+        serial_write("FAT16_MKDIR_FAIL_FAT_WRITE\n");
+        (void)write_fat_entry(new_cluster, 0u);
+        return 0;
+    }
+    if (!ata_read_sector(slot_lba, sector_buffer)) {
+        serial_write("FAT16_MKDIR_FAIL_ROOT_REREAD\n");
         (void)write_fat_entry(new_cluster, 0u);
         return 0;
     }
@@ -761,6 +773,7 @@ int fat16_create_root_directory(const char *name)
     sector_buffer[slot_offset + 27u] = (u8)(new_cluster >> 8);
 
     if (!ata_write_sector(slot_lba, sector_buffer)) {
+        serial_write("FAT16_MKDIR_FAIL_ROOT_WRITE\n");
         (void)write_fat_entry(new_cluster, 0u);
         return 0;
     }
