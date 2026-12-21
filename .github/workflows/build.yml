@@ -37,17 +37,27 @@ jobs:
 
       - name: Boot desktop and exercise the graphical file viewer in QEMU
         run: |
-          set +e
+          set -euo pipefail
           {
-            sleep 8
+            for attempt in $(seq 1 200); do
+              if grep -q 'BRIGHTOS_DESKTOP_READY' build/desktop-qemu.log 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+            grep -q 'BRIGHTOS_DESKTOP_READY' build/desktop-qemu.log || {
+              echo "ERROR: desktop did not become ready for keyboard input" >&2
+              exit 1
+            }
+            sleep 0.5
             printf 'sendkey f\n'
-            sleep 1
+            sleep 0.5
             printf 'sendkey 1\n'
-            sleep 2
+            sleep 1
             printf 'sendkey b\n'
-            sleep 1
+            sleep 0.5
             printf 'sendkey q\n'
-            sleep 1
+            sleep 0.5
             printf 'quit\n'
           } | timeout --signal=TERM --kill-after=5s 25s qemu-system-i386 \
             -machine pc -m 128M -display none -boot d \
@@ -55,16 +65,11 @@ jobs:
             -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
             -serial file:build/desktop-qemu.log \
             -monitor stdio -no-reboot -no-shutdown >build/desktop-monitor.log 2>&1
-          qemu_status=$?
-          set -e
-          if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
-            echo "ERROR: graphical QEMU boot exited unexpectedly: $qemu_status" >&2
-            exit 1
-          fi
           cat build/desktop-qemu.log
-          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILE_OPEN_OK; do
+          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_SELECT BRIGHTOS_DESKTOP_FILE_OPEN_OK; do
             grep -q "$marker" build/desktop-qemu.log || {
               echo "ERROR: graphical desktop test marker missing: $marker" >&2
+              cat build/desktop-monitor.log >&2
               exit 1
             }
           done
