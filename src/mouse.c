@@ -1,0 +1,128 @@
+#include "mouse.h"
+
+typedef unsigned char u8;
+typedef unsigned int u32;
+
+#define MOUSE_DATA 0x60u
+#define MOUSE_STATUS 0x64u
+#define MOUSE_COMMAND 0x64u
+#define MOUSE_QUEUE_SIZE 32u
+
+static volatile mouse_event_t queue[MOUSE_QUEUE_SIZE];
+static volatile u32 head;
+static volatile u32 tail;
+static u8 packet[3];
+static u8 packet_index;
+static u8 last_buttons;
+static int initialized;
+
+static void outb(u16 port, u8 value)
+{
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+static u8 inb(u16 port)
+{
+    u8 value;
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
+static int wait_input_clear(void)
+{
+    u32 limit = 100000u;
+    while ((inb(MOUSE_STATUS) & 2u) != 0u && limit-- != 0u) { }
+    return limit != 0u;
+}
+
+static int wait_output_full(void)
+{
+    u32 limit = 100000u;
+    while ((inb(MOUSE_STATUS) & 1u) == 0u && limit-- != 0u) { }
+    return limit != 0u;
+}
+
+static int controller_command(u8 command)
+{
+    if (!wait_input_clear()) return 0;
+    outb(MOUSE_COMMAND, command);
+    return 1;
+}
+
+static int controller_data(u8 value)
+{
+    if (!wait_input_clear()) return 0;
+    outb(MOUSE_DATA, value);
+    return 1;
+}
+
+static int mouse_command(u8 value)
+{
+    if (!controller_command(0xD4u) || !controller_data(value) ||
+        !wait_output_full()) return 0;
+    return inb(MOUSE_DATA) == 0xFAu;
+}
+
+int mouse_init(void)
+{
+    u8 config;
+    head = tail = 0u;
+    packet_index = 0u;
+    last_buttons = 0u;
+    initialized = 0;
+
+    if (!controller_command(0xA8u) ||
+        !controller_command(0x20u) || !wait_output_full()) return 0;
+    config = inb(MOUSE_DATA);
+    config = (u8)((config | 2u) & (u8)~0x20u);
+    if (!controller_command(0x60u) || !controller_data(config)) return 0;
+    if (!mouse_command(0xF6u) || !mouse_command(0xF4u)) return 0;
+
+    /* Enable the cascade line and slave IRQ4 (the PS/2 mouse IRQ12). */
+    {
+        u8 master_mask;
+        u8 slave_mask;
+        __asm__ volatile ("inb %1, %0" : "=a"(master_mask) : "Nd"((u16)0x21u));
+        __asm__ volatile ("inb %1, %0" : "=a"(slave_mask) : "Nd"((u16)0xA1u));
+        master_mask = (u8)(master_mask & (u8)~4u);
+        slave_mask = (u8)(slave_mask & (u8)~0x10u);
+        outb(0x21u, master_mask);
+        outb(0xA1u, slave_mask);
+    }
+    initialized = 1;
+    return 1;
+}
+
+void mouse_irq_byte(u8 value)
+{
+    if (!initialized) return;
+
+    if (packet_index == 0u && (value & 8u) == 0u) return;
+    packet[packet_index++] = value;
+    if (packet_index < 3u) return;
+    packet_index = 0u;
+
+    /* Discard overflowed packets rather than moving the pointer unpredictably. */
+    if ((packet[0] & 0xC0u) != 0u) return;
+
+    {
+        u32 next = (head + 1u) & (MOUSE_QUEUE_SIZE - 1u);
+        if (next != tail) {
+            queue[head].dx = (int)(signed char)packet[1];
+            queue[head].dy = -(int)(signed char)packet[2];
+            queue[head].buttons = (u8)(packet[0] & 7u);
+            head = next;
+            last_buttons = (u8)(packet[0] & 7u);
+        }
+    }
+}
+
+int mouse_read_event(mouse_event_t *event)
+{
+    if (event == (mouse_event_t *)0 || tail == head) return 0;
+    event->dx = queue[tail].dx;
+    event->dy = queue[tail].dy;
+    event->buttons = queue[tail].buttons;
+    tail = (tail + 1u) & (MOUSE_QUEUE_SIZE - 1u);
+    return 1;
+}
