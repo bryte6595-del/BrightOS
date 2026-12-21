@@ -69,7 +69,7 @@ payload[84:84 + len(code)] = code
 payload[84 + len(code):] = message
 pathlib.Path("build/hello.elf").write_bytes(payload)
 PY
-mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.elf ::hello.elf
+mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.elf ::helloelf
 
 send_text() {
     local text="$1"
@@ -105,7 +105,7 @@ set +e
     send_text "ls"
     send_text "ls docs"
     send_text "run hello"
-    send_text "exec hello.elf"
+    send_text "exec helloelf"
     send_text "uptime"
     printf 'quit\n'
 } | timeout 75s qemu-system-i386 \
