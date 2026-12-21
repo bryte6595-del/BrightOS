@@ -172,7 +172,7 @@ static void draw_file_listing(u32 x, u32 y)
     for (index = 0u; index < sizeof(listing) && row < 13u; ++index) {
         char ch = listing[index];
         if (ch == '\0') break;
-        if (ch == '\0' || ch == '\0') {
+        if (ch == '\n' || ch == '\r') {
             line[column] = '\0';
             if (column != 0u) text(x, y + row * 17u, line, fg, bg);
             ++row;
