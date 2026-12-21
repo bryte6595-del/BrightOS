@@ -400,9 +400,14 @@ void *tasking_preempt(void *frame_pointer)
         if (tasks[candidate].is_user != 0u) {
             if (!paging_space_activate(
                     (int)tasks[candidate].address_space_id)) {
-                tasks[candidate].state = TASK_STATE_DEAD;
-                (void)paging_space_release(
-                    (int)tasks[candidate].address_space_id);
+                if (tasks[candidate].user_cleanup !=
+                    (task_user_cleanup_t)0) {
+                    tasks[candidate].state = TASK_STATE_ZOMBIE;
+                } else {
+                    tasks[candidate].state = TASK_STATE_DEAD;
+                    (void)paging_space_release(
+                        (int)tasks[candidate].address_space_id);
+                }
                 ++user_exit_count;
                 ++user_fault_count;
                 ++tss_stack_switch_failures;
