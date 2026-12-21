@@ -1,5 +1,6 @@
 #include "mouse.h"
 #include "serial.h"
+#include "interrupts.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -16,6 +17,7 @@ static volatile u32 tail;
 static u8 packet[3];
 static u8 packet_index;
 static int initialized;
+static u8 last_controller_status;
 
 static void outb(u16 port, u8 value)
 {
@@ -39,33 +41,33 @@ static int wait_input_clear(void)
     return 1;
 }
 
-static int wait_output_full(void)
+static int wait_output_channel(int auxiliary)
 {
-    u32 limit = 100000u;
+    u32 limit = 50000000u;
+    u32 start_ticks = timer_ticks();
+
     while (limit != 0u) {
-        u8 status = inb(MOUSE_STATUS);
-        if ((status & 1u) != 0u) {
-            if ((status & 0x20u) == 0u) return 1;
+        last_controller_status = inb(MOUSE_STATUS);
+        if ((last_controller_status & 1u) != 0u) {
+            int is_auxiliary = (last_controller_status & 0x20u) != 0u;
+            if (is_auxiliary == auxiliary) return 1;
+            /* Drain bytes from the other PS/2 channel while waiting. */
             (void)inb(MOUSE_DATA);
         }
+        if ((u32)(timer_ticks() - start_ticks) >= 20u) return 0;
         --limit;
     }
     return 0;
 }
 
+static int wait_output_full(void)
+{
+    return wait_output_channel(0);
+}
+
 static int wait_aux_output_full(void)
 {
-    u32 limit = 100000u;
-    while (limit != 0u) {
-        u8 status = inb(MOUSE_STATUS);
-        if ((status & 1u) != 0u) {
-            if ((status & 0x20u) != 0u) return 1;
-            /* Drain a pending keyboard byte; it is not the mouse ACK. */
-            (void)inb(MOUSE_DATA);
-        }
-        --limit;
-    }
-    return 0;
+    return wait_output_channel(1);
 }
 
 static int controller_command(u8 command)
@@ -94,6 +96,7 @@ static int mouse_failure(const char *stage)
     serial_write("BRIGHTOS_MOUSE_INIT_FAILED: ");
     serial_write(stage);
     serial_write("\n");
+    serial_write_hex("BRIGHTOS_MOUSE_STATUS=", last_controller_status);
     return 0;
 }
 
