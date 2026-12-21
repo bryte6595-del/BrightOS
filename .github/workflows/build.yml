@@ -40,15 +40,15 @@ jobs:
           set +e
           {
             sleep 8
-            printf 'sendkey f\\n'
+            printf 'sendkey f\n'
             sleep 1
-            printf 'sendkey 1\\n'
+            printf 'sendkey 1\n'
             sleep 2
-            printf 'sendkey b\\n'
+            printf 'sendkey b\n'
             sleep 1
-            printf 'sendkey q\\n'
+            printf 'sendkey q\n'
             sleep 1
-            printf 'quit\\n'
+            printf 'quit\n'
           } | timeout --signal=TERM --kill-after=5s 25s qemu-system-i386 \
             -machine pc -m 128M -display none -boot d \
             -cdrom build/brightos.iso \
@@ -78,5 +78,6 @@ jobs:
             build/qemu-smoke.log
             build/qemu-monitor.log
             build/desktop-qemu.log
+            build/desktop-monitor.log
           if-no-files-found: warn
           retention-days: 14
