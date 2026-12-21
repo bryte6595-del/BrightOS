@@ -19,9 +19,15 @@ static u32 color_accent;
 static u32 screen_width;
 static u32 screen_height;
 
+static void draw_text_on(u32 x, u32 y, const char *value,
+                          u32 foreground, u32 background)
+{
+    graphics_draw_text(x, y, value, foreground, background);
+}
+
 static void draw_text(u32 x, u32 y, const char *value, u32 color)
 {
-    graphics_draw_text(x, y, value, color, color_bg);
+    draw_text_on(x, y, value, color, color_bg);
 }
 
 static void draw_number(u32 x, u32 y, u32 value, u32 color)
@@ -53,14 +59,14 @@ static void draw_frame(const char *title, const char *subtitle)
     graphics_fill_rect(0u, 0u, screen_width, screen_height, color_bg);
     graphics_fill_rect(0u, 0u, screen_width, 52u, color_panel);
     graphics_fill_rect(0u, 50u, screen_width, 2u, color_accent);
-    draw_text(24u, 10u, "BRIGHTOS", color_text);
-    draw_text(24u, 30u, title, color_accent);
+    draw_text_on(24u, 10u, "BRIGHTOS", color_text, color_panel);
+    draw_text_on(24u, 30u, title, color_accent, color_panel);
     draw_text(24u, 66u, subtitle, color_muted);
     graphics_fill_rect(0u, screen_height - 30u, screen_width, 30u,
                        color_panel);
-    draw_text(20u, screen_height - 22u,
-              "BRIGHTOS  |  LEGACY X86  |  KEYBOARD CONTROL",
-              color_muted);
+    draw_text_on(20u, screen_height - 22u,
+                  "BRIGHTOS  |  LEGACY X86  |  KEYBOARD CONTROL",
+                  color_muted, color_panel);
 }
 
 static void draw_card(u32 x, u32 y, u32 width, u32 height,
@@ -69,9 +75,9 @@ static void draw_card(u32 x, u32 y, u32 width, u32 height,
 {
     graphics_fill_rect(x, y, width, height, color_panel);
     graphics_draw_rect(x, y, width, height, color_panel_edge);
-    draw_text(x + 14u, y + 14u, number, color_accent);
-    draw_text(x + 14u, y + 48u, title, color_text);
-    draw_text(x + 14u, y + 78u, description, color_muted);
+    draw_text_on(x + 14u, y + 14u, number, color_accent, color_panel);
+    draw_text_on(x + 14u, y + 48u, title, color_text, color_panel);
+    draw_text_on(x + 14u, y + 78u, description, color_muted, color_panel);
 }
 
 static void draw_home(void)
