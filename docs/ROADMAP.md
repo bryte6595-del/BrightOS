@@ -27,7 +27,7 @@ Development CI boots the ELF kernel directly with QEMU and does not package an I
 ### 2. Kernel runtime and executable model
 - [ ] Replace the fixed four-task table with dynamic task allocation and safe reclamation.
 - [ ] Define a stable userspace ABI and syscall error model.
-- [ ] Add a general ELF32 executable loader with strict segment validation.
+- [x] Add strict ELF32 validation and a bounded static-image mapper with page allocation, segment permissions, BSS zeroing, rollback, and unload tests.\n- [ ] Launch loaded ELF32 images as Ring 3 processes with a user stack and exit/reclamation lifecycle.
 - [ ] Add user-space startup/runtime support and process arguments/environment.
 - [ ] Add wait/exit, parent-child relationships, and robust scheduler tests.
 - [ ] Add user/kernel boundary fuzz and malformed executable tests.
