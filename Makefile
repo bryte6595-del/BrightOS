@@ -120,7 +120,7 @@ $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/p
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
