@@ -189,7 +189,6 @@ int ata_read_sector(ata_u32 lba, ata_u8 *buffer)
     }
 
     if (!wait_not_busy()) {
-        serial_write("ATA_WRITE_STAGE=pre-command-busy\n");
         return 0;
     }
 
@@ -224,6 +223,8 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
     }
 
     if (!wait_not_busy()) {
+        serial_write("ATA_WRITE_STAGE=pre-command-busy\n");
+        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
         return 0;
     }
 
