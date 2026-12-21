@@ -150,21 +150,7 @@ title.data.extrude=0.002
 title.data.bevel_depth=0.001
 title.data.materials.append(mark_mat)
 
-# A little atmospheric depth without fantasy glow.
-scene.use_nodes=True
-nodes=scene.node_tree.nodes
-links=scene.node_tree.links
-nodes.clear()
-rl=nodes.new('CompositorNodeRLayers')
-gl=nodes.new('CompositorNodeGlare')
-gl.glare_type='FOG_GLOW'
-gl.threshold=2.2
-gl.quality='HIGH'
-gl.mix=-0.96
-out=nodes.new('CompositorNodeComposite')
-links.new(rl.outputs['Image'],gl.inputs['Image'])
-links.new(gl.outputs['Image'],out.inputs['Image'])
-
+# Keep the final render clean and avoid version-specific compositor APIs.
 scene.render.image_settings.color_mode='RGB'
 scene.render.filepath='assets/branding/brightos-wallpaper-3d.png'
 scene.render.resolution_percentage=100
