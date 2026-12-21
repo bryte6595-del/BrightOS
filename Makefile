@@ -53,7 +53,7 @@ $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/pmm.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/graphics.h src/pci.h | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/elfload.h src/pmm.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/graphics.h src/pci.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/elf32.o: src/elf32.c src/elf32.h | $(BUILD)
