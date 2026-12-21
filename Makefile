@@ -68,7 +68,7 @@ $(BUILD)/pmm.o: src/pmm.c src/pmm.h | $(BUILD)
 $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h | $(BUILD)
+$(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h src/mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h | $(BUILD)
