@@ -143,9 +143,11 @@ static void draw_desktop_icons(void)
 static void draw_file_listing(u32 x, u32 y)
 {
     char listing[512];
+    char line[48];
     u32 row = 0u;
     u32 column = 0u;
     u32 index;
+    int count;
     u32 fg = rgb(205u, 219u, 238u);
     u32 bg = rgb(24u, 37u, 55u);
 
@@ -156,17 +158,21 @@ static void draw_file_listing(u32 x, u32 y)
         return;
     }
 
-    if (fat16_list_root(listing, sizeof(listing)) < 0) {
+    count = fat16_list_root(listing, sizeof(listing));
+    if (count < 0) {
         text(x, y, "DIRECTORY READ FAILED", rgb(255u, 151u, 137u), bg);
+        return;
+    }
+    if (count == 0) {
+        text(x, y, "THIS DIRECTORY IS EMPTY", fg, bg);
         return;
     }
 
     for (index = 0u; index < sizeof(listing) && row < 13u; ++index) {
-        char line[48];
         char ch = listing[index];
-        if (ch == '\0') break;
-        if (ch == '\n' || ch == '\r') {
-            line[column] = '\0';
+        if (ch == '\\0') break;
+        if (ch == '\\n' || ch == '\\r') {
+            line[column] = '\\0';
             if (column != 0u) text(x, y + row * 17u, line, fg, bg);
             ++row;
             column = 0u;
@@ -175,9 +181,7 @@ static void draw_file_listing(u32 x, u32 y)
         }
     }
     if (column != 0u && row < 13u) {
-        char line[48];
-        for (index = 0u; index < column; ++index) line[index] = listing[index];
-        line[column] = '\0';
+        line[column] = '\\0';
         text(x, y + row * 17u, line, fg, bg);
     }
 }
