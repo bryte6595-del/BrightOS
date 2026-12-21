@@ -432,10 +432,15 @@ int graphics_self_test(void)
     }
     *pixel = previous;
 
-    /* Exercise the public rectangle API before the console paints the screen. */
-    fill_rect(1u, 1u, 3u, 3u, color_accent);
+    /* Exercise public drawing operations before the console paints the screen. */
+    graphics_fill_rect(1u, 1u, 3u, 3u, color_accent);
+    graphics_draw_rect(8u, 8u, 4u, 4u, color_accent);
+    graphics_draw_text(16u, 16u, "A", color_accent, color_background);
     if (framebuffer[framebuffer_pitch_pixels + 1u] != color_accent ||
-        framebuffer[3u * framebuffer_pitch_pixels + 3u] != color_accent) {
+        framebuffer[3u * framebuffer_pitch_pixels + 3u] != color_accent ||
+        framebuffer[8u * framebuffer_pitch_pixels + 8u] != color_accent ||
+        framebuffer[11u * framebuffer_pitch_pixels + 11u] != color_accent ||
+        framebuffer[20u * framebuffer_pitch_pixels + 17u] != color_accent) {
         active = 0;
         return 0;
     }
