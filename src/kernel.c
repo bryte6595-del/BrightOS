@@ -4,6 +4,7 @@
  */
 
 #include "pmm.h"
+#include "elf32.h"
 #include "gdt.h"
 #include "syscall.h"
 #include "interrupts.h"
@@ -110,6 +111,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BRIGHTOS_PAGING_OK\n");
     serial_write("BRIGHTOS_PAGING_4K_OK\n");
     serial_write("BRIGHTOS_ADDRESS_SPACE_OK\n");
+
+    if (!elf32_self_test()) {
+        serial_write("BRIGHTOS_ELF32_VALIDATOR_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_ELF32_VALIDATOR_OK\n");
 
     if (!pci_init() || !pci_self_test()) {
         serial_write("BRIGHTOS_PCI_FAILED\n");
