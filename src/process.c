@@ -9,7 +9,7 @@
 typedef unsigned int u32;
 typedef unsigned char u8;
 
-#define PROCESS_MAX_COUNT 3u
+#define PROCESS_MAX_COUNT 2u
 #define PROCESS_IMAGE_MAX (1024u * 1024u)
 #define PROCESS_STACK_PAGE 0xFFFFE000u
 #define PROCESS_STACK_TOP  0xFFFFF000u
@@ -28,7 +28,6 @@ static u8 image_buffer[PROCESS_IMAGE_MAX];
 static int process_release_resources(int space_id, struct process *process,
                                      int announce)
 {
-    u32 index;
 
     if (process == (struct process *)0 || process->busy == 0u) {
         return 0;
@@ -63,9 +62,6 @@ static int process_release_resources(int space_id, struct process *process,
     process->busy = 0u;
     if (announce != 0) {
         serial_write("BRIGHTOS_ELF_USER_CLEANUP_OK\n");
-    }
-    for (index = 0u; index < 1u; ++index) {
-        (void)index;
     }
     return 1;
 }
