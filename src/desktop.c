@@ -464,9 +464,13 @@ void desktop_run(void)
     for (;;) {
         int key = keyboard_getchar();
         if (key == 'q' || key == 'Q') return;
-        if (key == 'f' || key == 'F') open_app(APP_FILES);
+        if (key == 'f' || key == 'F') {
+            open_app(APP_FILES);
+            serial_write("BRIGHTOS_DESKTOP_FILES_OPENED\n");
+        }
         if (active_app == APP_FILES && !file_view_active &&
             key >= '1' && key <= '9') {
+            serial_write("BRIGHTOS_DESKTOP_FILE_SELECT\n");
             open_root_file((u32)(key - '1'));
         } else if (active_app == APP_FILES && file_view_active &&
                    (key == 'b' || key == 'B')) {
