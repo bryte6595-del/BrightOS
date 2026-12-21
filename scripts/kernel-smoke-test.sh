@@ -44,6 +44,34 @@ printf 'BrightOS FAT16 partition test passed.\n' > build/hello
 mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello ::hello
 python3 tools/brxasm.py apps/hello.brs build/hello.brx
 mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.brx ::hello.brx
+python3 - <<'PY'
+import pathlib
+import struct
+
+message = b"BrightOS ELF user process OK\\n"
+entry = 0xC0000054
+message_address = entry + 27
+code = (
+    b"\\xB8\\x03\\x00\\x00\\x00" +
+    b"\\xBB" + struct.pack("<I", message_address) +
+    b"\\xB9" + struct.pack("<I", len(message)) +
+    b"\\xCD\\x80" +
+    b"\\xB8\\x02\\x00\\x00\\x00" +
+    b"\\xCD\\x80" +
+    b"\\xEB\\xFE"
+)
+payload = bytearray(84 + len(code) + len(message))
+payload[:16] = b"\\x7fELF\\x01\\x01\\x01" + bytes(9)
+struct.pack_into("<HHIIIIIHHHHHH", payload, 16,
+                 2, 3, 1, entry, 52, 0, 0,
+                 52, 32, 1, 0, 0, 0)
+struct.pack_into("<IIIIIIII", payload, 52,
+                 1, 0, 0xC0000000, 0, len(payload), len(payload), 5, 4096)
+payload[84:84 + len(code)] = code
+payload[84 + len(code):] = message
+pathlib.Path("build/hello.elf").write_bytes(payload)
+PY
+mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.elf ::hello.elf
 
 send_text() {
     local text="$1"
@@ -93,7 +121,7 @@ cat "$LOG_PATH"
 
 for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ELF32_LOADER_OK BRIGHTOS_ATA_OK BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_MULTI_CLUSTER_OK BRIGHTOS_FAT16_OK BRIGHTOS_FAT16_WRITE_OK BRIGHTOS_FAT16_MKDIR_OK BRIGHTOS_SHELL_LS_DIR_OK BRIGHTOS_TASKING_OK BRIGHTOS_PCI_OK BRIGHTOS_RING3_OK BRIGHTOS_RING3_MULTI_TASK_OK BRIGHTOS_USER_FAULT_RECOVERY_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
-              BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_PCI_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK; do
+              BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_PCI_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK BRIGHTOS_ELF_USER_PROCESS_OK BRIGHTOS_ELF_USER_CLEANUP_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
         echo "ERROR: required boot/storage/scheduler/application/shell marker missing: $marker" >&2
         exit 1
