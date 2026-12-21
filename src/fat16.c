@@ -493,7 +493,8 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
                 break;
             }
             if (entry[0] == FAT16_DELETED ||
-                entry[11] == FAT16_ATTR_LONG_NAME) {
+                entry[11] == FAT16_ATTR_LONG_NAME ||
+                (existing == 1 && !is_regular_file(entry))) {
                 continue;
             }
 
