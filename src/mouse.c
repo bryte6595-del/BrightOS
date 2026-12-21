@@ -31,15 +31,21 @@ static u8 inb(u16 port)
 static int wait_input_clear(void)
 {
     u32 limit = 100000u;
-    while ((inb(MOUSE_STATUS) & 2u) != 0u && limit-- != 0u) { }
-    return limit != 0u;
+    while ((inb(MOUSE_STATUS) & 2u) != 0u) {
+        if (limit == 0u) return 0;
+        --limit;
+    }
+    return 1;
 }
 
 static int wait_output_full(void)
 {
     u32 limit = 100000u;
-    while ((inb(MOUSE_STATUS) & 1u) == 0u && limit-- != 0u) { }
-    return limit != 0u;
+    while ((inb(MOUSE_STATUS) & 1u) == 0u) {
+        if (limit == 0u) return 0;
+        --limit;
+    }
+    return 1;
 }
 
 static int controller_command(u8 command)
