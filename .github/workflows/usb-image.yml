@@ -3,6 +3,10 @@ name: BrightOS bootable USB image
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - ".github/workflows/usb-image.yml"
+  push:
     tags:
       - "v*"
 
