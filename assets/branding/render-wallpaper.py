@@ -194,13 +194,8 @@ camera.data.lens = 58
 scene.camera = camera
 camera.data.dof.use_dof = False
 
-# Restrained vignette, no typography, logos, starfields or decorative clutter.
-scene.use_nodes = True
-tree = scene.node_tree
-tree.nodes.clear()
-rl = tree.nodes.new("CompositorNodeRLayers")
-comp = tree.nodes.new("CompositorNodeComposite")
-tree.links.new(rl.outputs["Image"], comp.inputs["Image"])
+# No compositor graph is needed: the scene renders directly to the PNG.
+# Avoids Blender-version-specific compositor APIs and keeps the build portable.
 
 # Pack and save the reproducible source scene, then render the full-resolution PNG.
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
