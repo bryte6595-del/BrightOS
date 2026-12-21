@@ -38,7 +38,7 @@ jobs:
       - name: Boot the graphical desktop and test PS/2 mouse in QEMU
         run: |
           set +e
-          timeout 25s qemu-system-i386 \
+          timeout --signal=TERM --kill-after=5s 25s qemu-system-i386 \
             -machine pc -m 128M -display none -boot d \
             -cdrom build/brightos.iso \
             -serial file:build/desktop-qemu.log \
