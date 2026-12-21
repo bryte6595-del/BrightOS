@@ -1,37 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">BrightOS emblem</title>
-  <desc id="desc">A luminous geometric blue bird rising from a crystalline core.</desc>
+  <title id="title">BrightOS</title>
+  <desc id="desc">A clean blue B-shaped light mark.</desc>
   <defs>
-    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#9cecff"/>
-      <stop offset=".48" stop-color="#39a8ff"/>
-      <stop offset="1" stop-color="#2852d8"/>
+    <linearGradient id="blue" x1="96" y1="64" x2="402" y2="438" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9F4FF"/>
+      <stop offset=".42" stop-color="#54C7FF"/>
+      <stop offset="1" stop-color="#2864D9"/>
     </linearGradient>
-    <linearGradient id="core" x1="0" y1="0" x2=".8" y2="1">
-      <stop offset="0" stop-color="#efffff"/>
-      <stop offset=".38" stop-color="#65dcff"/>
-      <stop offset="1" stop-color="#2671ed"/>
+    <linearGradient id="shine" x1="170" y1="104" x2="348" y2="398" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#A9E9FF"/>
     </linearGradient>
-    <radialGradient id="halo">
-      <stop offset="0" stop-color="#168bff" stop-opacity=".34"/>
-      <stop offset="1" stop-color="#168bff" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="12" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
   </defs>
-  <circle cx="256" cy="256" r="238" fill="#071426"/>
-  <circle cx="256" cy="244" r="190" fill="url(#halo)"/>
-  <circle cx="256" cy="256" r="214" fill="none" stroke="#24466f" stroke-width="3"/>
-  <g filter="url(#glow)">
-    <path d="M256 88 286 166 376 125 333 205 432 231 335 255 395 333 303 296 256 411 209 296 117 333 177 255 80 231 179 205 136 125 226 166Z" fill="url(#wing)" opacity=".95"/>
-    <path d="M256 132 286 224 256 202 226 224Z" fill="#e8fbff"/>
-    <path d="M256 194 310 256 256 363 202 256Z" fill="url(#core)"/>
-    <path d="M256 194 256 363 202 256Z" fill="#2f83e8" opacity=".8"/>
-    <path d="M177 255 226 244 256 276 202 292Z" fill="#b8f4ff"/>
-    <path d="M335 255 286 244 256 276 310 292Z" fill="#75cfff"/>
-    <path d="M226 224 256 202 286 224 256 244Z" fill="#fff" opacity=".9"/>
-  </g>
-  <path d="M156 382Q256 430 356 382" fill="none" stroke="#4baeff" stroke-width="5" stroke-linecap="round" opacity=".65"/>
+  <path fill="url(#blue)" d="M116 70h154c91 0 144 45 144 119 0 42-22 75-61 93 51 15 79 51 79 101 0 82-62 129-160 129H116V70Zm91 78v104h61c39 0 59-18 59-52 0-34-21-52-61-52h-59Zm0 180v106h67c43 0 66-18 66-54 0-35-23-52-67-52h-66Z"/>
+  <path fill="url(#shine)" d="M116 70h91v438h-91z" opacity=".96"/>
+  <path fill="#07182C" d="M207 252h61c39 0 59-18 59-52 0-34-21-52-61-52h-59v-78h63c91 0 144 45 144 119 0 42-22 75-61 93-13-5-28-8-44-8h-102v-22Zm0 76h66c44 0 67 17 67 52 0 36-23 54-66 54h-67v-106Z"/>
 </svg>
