@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/usb-image.yml"
+      - "Makefile"
+      - "linker.ld"
+      - "grub/**"
+      - "src/**"
 
 permissions:
   contents: read
