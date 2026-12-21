@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+<title id="title">BrightOS Horizon</title>
+<desc id="desc">A cinematic blue twilight mountain lake, distant luminous crystalline spire and a small rising bird of light.</desc>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#050d20"/><stop offset=".48" stop-color="#102e58"/><stop offset=".78" stop-color="#386b91"/><stop offset="1" stop-color="#f1a66f"/></linearGradient>
+ <radialGradient id="sun"><stop stop-color="#fff4d6" stop-opacity=".95"/><stop offset=".24" stop-color="#ffbd86" stop-opacity=".55"/><stop offset="1" stop-color="#ffbd86" stop-opacity="0"/></radialGradient>
+ <linearGradient id="mountain" x2=".2" y2="1"><stop stop-color="#6e9db8"/><stop offset=".5" stop-color="#24486d"/><stop offset="1" stop-color="#10243f"/></linearGradient>
+ <linearGradient id="front" x2="0" y2="1"><stop stop-color="#193c5a"/><stop offset="1" stop-color="#07172c"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#315f7b"/><stop offset=".35" stop-color="#12334f"/><stop offset="1" stop-color="#071426"/></linearGradient>
+ <linearGradient id="spire" x2="1" y2="1"><stop stop-color="#e7ffff"/><stop offset=".35" stop-color="#62d7ff"/><stop offset="1" stop-color="#2762c9"/></linearGradient>
+ <filter id="soft"><feGaussianBlur stdDeviation="34"/></filter>
+ <filter id="glow"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1600" height="900" fill="url(#sky)"/>
+<circle cx="1110" cy="390" r="260" fill="url(#sun)"/>
+<ellipse cx="1110" cy="520" rx="420" ry="90" fill="#ffb17d" opacity=".16" filter="url(#soft)"/>
+<g fill="#d9efff" opacity=".48">
+ <circle cx="160" cy="128" r="2"/><circle cx="315" cy="205" r="2"/><circle cx="500" cy="92" r="1.8"/><circle cx="720" cy="174" r="2"/><circle cx="920" cy="92" r="1.6"/><circle cx="1320" cy="150" r="2"/><circle cx="1460" cy="82" r="1.6"/>
+</g>
+<path d="M0 590 150 470 260 530 430 360 560 505 710 395 840 525 1000 360 1140 500 1280 345 1440 500 1600 390 1600 690 0 690Z" fill="#193755" opacity=".8"/>
+<path d="M0 620 185 515 325 575 505 420 650 560 820 450 960 585 1125 425 1260 565 1415 435 1600 555 1600 710 0 710Z" fill="url(#mountain)"/>
+<path d="m430 420 75 0-42 37-31-12-30 25 28-50Zm650 10 45-5-45 40-35-13-32 24 30-48Zm245 18 90-8-68 48-37-18-35 27Z" fill="#d8eaff" opacity=".45"/>
+<!-- distant crystalline landmark -->
+<g filter="url(#glow)">
+ <path d="M1080 585 1132 300 1182 585Z" fill="url(#spire)" opacity=".9"/>
+ <path d="M1132 300 1160 585 1132 548Z" fill="#e6ffff" opacity=".72"/>
+ <path d="m1101 470 31-170 31 170-31-22Z" fill="#fff" opacity=".55"/>
+ <path d="M1112 585 1132 410 1154 585Z" fill="#4daeff" opacity=".55"/>
+</g>
+<path d="M0 610Q390 580 800 620T1600 605V900H0Z" fill="url(#water)"/>
+<path d="M1075 620 1190 620 1260 900 1000 900Z" fill="#66cfff" opacity=".10"/>
+<path d="M1100 626 1170 626 1208 900 1050 900Z" fill="#a8edff" opacity=".13"/>
+<g stroke-linecap="round" opacity=".38">
+ <path d="M80 688h370M210 730h260M890 680h250M1210 700h290M560 790h420M90 840h310M1190 820h280" stroke="#8fc9e6" stroke-width="3"/>
+ <path d="M730 660h170M1020 750h260M430 865h390" stroke="#f4bd99" stroke-width="2"/>
+</g>
+<path d="M0 760Q210 690 430 760T850 752T1250 740T1600 770V900H0Z" fill="url(#front)"/>
+<!-- luminous bird mark in the upper-right sky -->
+<g transform="translate(1330 245) scale(.42)" filter="url(#glow)">
+ <path d="M0 0 26 42 82 10 55 62 112 82 54 95 84 145 28 119 0 190-28 119-84 145-54 95-112 82-55 62-82 10-26 42Z" fill="#b7f4ff"/>
+ <path d="M0 36 22 85 0 72-22 85Z" fill="#fff"/>
+</g>
+<g fill="#e6f7ff" opacity=".78" font-family="Arial,sans-serif">
+ <text x="94" y="790" font-size="18" letter-spacing="8">A NEW HORIZON</text>
+ <text x="90" y="850" font-size="42" font-weight="bold" letter-spacing="3">BrightOS</text>
+</g>
+<path d="M90 810h92" stroke="#5bd4ff" stroke-width="3"/>
+</svg>
