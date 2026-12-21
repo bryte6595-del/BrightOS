@@ -1,6 +1,7 @@
 #include "mouse.h"
 
 typedef unsigned char u8;
+typedef unsigned short u16;
 typedef unsigned int u32;
 
 #define MOUSE_DATA 0x60u
@@ -13,7 +14,6 @@ static volatile u32 head;
 static volatile u32 tail;
 static u8 packet[3];
 static u8 packet_index;
-static u8 last_buttons;
 static int initialized;
 
 static void outb(u16 port, u8 value)
@@ -68,7 +68,6 @@ int mouse_init(void)
     u8 config;
     head = tail = 0u;
     packet_index = 0u;
-    last_buttons = 0u;
     initialized = 0;
 
     if (!controller_command(0xA8u) ||
@@ -112,7 +111,6 @@ void mouse_irq_byte(u8 value)
             queue[head].dy = -(int)(signed char)packet[2];
             queue[head].buttons = (u8)(packet[0] & 7u);
             head = next;
-            last_buttons = (u8)(packet[0] & 7u);
         }
     }
 }
