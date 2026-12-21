@@ -42,11 +42,30 @@ static int wait_input_clear(void)
 static int wait_output_full(void)
 {
     u32 limit = 100000u;
-    while ((inb(MOUSE_STATUS) & 1u) == 0u) {
-        if (limit == 0u) return 0;
+    while (limit != 0u) {
+        u8 status = inb(MOUSE_STATUS);
+        if ((status & 1u) != 0u) {
+            if ((status & 0x20u) == 0u) return 1;
+            (void)inb(MOUSE_DATA);
+        }
         --limit;
     }
-    return 1;
+    return 0;
+}
+
+static int wait_aux_output_full(void)
+{
+    u32 limit = 100000u;
+    while (limit != 0u) {
+        u8 status = inb(MOUSE_STATUS);
+        if ((status & 1u) != 0u) {
+            if ((status & 0x20u) != 0u) return 1;
+            /* Drain a pending keyboard byte; it is not the mouse ACK. */
+            (void)inb(MOUSE_DATA);
+        }
+        --limit;
+    }
+    return 0;
 }
 
 static int controller_command(u8 command)
@@ -66,7 +85,7 @@ static int controller_data(u8 value)
 static int mouse_command(u8 value)
 {
     if (!controller_command(0xD4u) || !controller_data(value) ||
-        !wait_output_full()) return 0;
+        !wait_aux_output_full()) return 0;
     return inb(MOUSE_DATA) == 0xFAu;
 }
 
