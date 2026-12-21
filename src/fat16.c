@@ -5,6 +5,7 @@
 
 #include "fat16.h"
 #include "ata.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
