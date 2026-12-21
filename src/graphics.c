@@ -258,6 +258,63 @@ static void draw_text(u32 x, u32 y, const char *text,
     }
 }
 
+/* Public drawing primitives used by the future desktop and applications. */
+graphics_u32 graphics_color_rgb(unsigned char red, unsigned char green,
+                                unsigned char blue)
+{
+    if (!active) {
+        return 0u;
+    }
+    return pack_rgb(red, green, blue);
+}
+
+void graphics_fill_rect(graphics_u32 x, graphics_u32 y,
+                        graphics_u32 width, graphics_u32 height,
+                        graphics_u32 color)
+{
+    fill_rect(x, y, width, height, color);
+}
+
+void graphics_draw_rect(graphics_u32 x, graphics_u32 y,
+                        graphics_u32 width, graphics_u32 height,
+                        graphics_u32 color)
+{
+    if (!active || width == 0u || height == 0u ||
+        x >= framebuffer_width || y >= framebuffer_height) {
+        return;
+    }
+
+    if (width > framebuffer_width - x) {
+        width = framebuffer_width - x;
+    }
+    if (height > framebuffer_height - y) {
+        height = framebuffer_height - y;
+    }
+
+    fill_rect(x, y, width, 1u, color);
+    if (height > 1u) {
+        fill_rect(x, y + height - 1u, width, 1u, color);
+    }
+    if (height > 2u) {
+        fill_rect(x, y + 1u, 1u, height - 2u, color);
+        if (width > 1u) {
+            fill_rect(x + width - 1u, y + 1u, 1u, height - 2u, color);
+        }
+    }
+}
+
+void graphics_draw_text(graphics_u32 x, graphics_u32 y, const char *text,
+                        graphics_u32 foreground,
+                        graphics_u32 background)
+{
+    if (!active || text == (const char *)0 ||
+        x >= framebuffer_width || y >= framebuffer_height ||
+        GRAPHICS_CELL_HEIGHT > framebuffer_height - y) {
+        return;
+    }
+    draw_text(x, y, text, foreground, background);
+}
+
 int graphics_init(graphics_u32 multiboot_info_address)
 {
     const struct multiboot_info_framebuffer *info;
@@ -354,6 +411,16 @@ int graphics_is_active(void)
     return active;
 }
 
+graphics_u32 graphics_width(void)
+{
+    return active ? framebuffer_width : 0u;
+}
+
+graphics_u32 graphics_height(void)
+{
+    return active ? framebuffer_height : 0u;
+}
+
 int graphics_self_test(void)
 {
     volatile u32 *pixel;
@@ -374,6 +441,19 @@ int graphics_self_test(void)
         return 0;
     }
     *pixel = previous;
+
+    /* Exercise public drawing operations before the console paints the screen. */
+    graphics_fill_rect(1u, 1u, 3u, 3u, color_accent);
+    graphics_draw_rect(8u, 8u, 4u, 4u, color_accent);
+    graphics_draw_text(16u, 16u, "A", color_accent, color_background);
+    if (framebuffer[framebuffer_pitch_pixels + 1u] != color_accent ||
+        framebuffer[3u * framebuffer_pitch_pixels + 3u] != color_accent ||
+        framebuffer[8u * framebuffer_pitch_pixels + 8u] != color_accent ||
+        framebuffer[11u * framebuffer_pitch_pixels + 11u] != color_accent ||
+        framebuffer[20u * framebuffer_pitch_pixels + 17u] != color_accent) {
+        active = 0;
+        return 0;
+    }
     return 1;
 }
 

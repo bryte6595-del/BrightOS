@@ -12,6 +12,7 @@
 #include "console.h"
 #include "serial.h"
 #include "shell.h"
+#include "desktop.h"
 #include "heap.h"
 #include "paging.h"
 #include "ata.h"
@@ -175,5 +176,5 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     serial_write("BrightOS: interrupt and timer self-test passed.\n");
     serial_write("BRIGHTOS_BOOT_OK\n");
 
-    shell_run();
+    desktop_run();
 }
