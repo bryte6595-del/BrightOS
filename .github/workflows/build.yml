@@ -40,7 +40,6 @@ jobs:
           set +e
           timeout 25s qemu-system-i386 \
             -machine pc -m 128M -display none -boot d \
-            -device ps2-mouse \
             -cdrom build/brightos.iso \
             -serial file:build/desktop-qemu.log \
             -monitor none -no-reboot -no-shutdown
