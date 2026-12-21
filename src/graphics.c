@@ -468,21 +468,35 @@ void graphics_line(graphics_u32 x0, graphics_u32 y0,
                    graphics_u32 x1, graphics_u32 y1,
                    graphics_u32 color)
 {
-    int x = (int)x0;
-    int y = (int)y0;
-    int end_x = (int)x1;
-    int end_y = (int)y1;
-    int dx = end_x >= x ? end_x - x : x - end_x;
-    int sx = x < end_x ? 1 : -1;
-    int dy_abs = end_y >= y ? end_y - y : y - end_y;
-    int dy = -dy_abs;
-    int sy = y < end_y ? 1 : -1;
-    int error = dx + dy;
+    int x;
+    int y;
+    int end_x;
+    int end_y;
+    int dx;
+    int sx;
+    int dy_abs;
+    int dy;
+    int sy;
+    int error;
 
-    if (!active || x0 >= framebuffer_width || x1 >= framebuffer_width ||
-        y0 >= framebuffer_height || y1 >= framebuffer_height) {
+    if (!active || framebuffer_width == 0u || framebuffer_height == 0u) {
         return;
     }
+    if (x0 >= framebuffer_width) x0 = framebuffer_width - 1u;
+    if (x1 >= framebuffer_width) x1 = framebuffer_width - 1u;
+    if (y0 >= framebuffer_height) y0 = framebuffer_height - 1u;
+    if (y1 >= framebuffer_height) y1 = framebuffer_height - 1u;
+
+    x = (int)x0;
+    y = (int)y0;
+    end_x = (int)x1;
+    end_y = (int)y1;
+    dx = end_x >= x ? end_x - x : x - end_x;
+    sx = x < end_x ? 1 : -1;
+    dy_abs = end_y >= y ? end_y - y : y - end_y;
+    dy = -dy_abs;
+    sy = y < end_y ? 1 : -1;
+    error = dx + dy;
 
     for (;;) {
         framebuffer[(u32)y * framebuffer_pitch_pixels + (u32)x] = color;
