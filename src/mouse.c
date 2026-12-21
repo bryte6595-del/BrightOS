@@ -93,7 +93,7 @@ static int mouse_failure(const char *stage)
 {
     serial_write("BRIGHTOS_MOUSE_INIT_FAILED: ");
     serial_write(stage);
-    serial_write("\\n");
+    serial_write("\n");
     return 0;
 }
 
