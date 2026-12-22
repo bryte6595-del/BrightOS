@@ -162,8 +162,8 @@ struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registe
 
     case BRIGHTOS_SYS_FS_LIST_ROOT:
         if ((registers->cs & 3u) != 3u ||
-            registers->edx > USER_FS_MAX ||
-            registers->edx == 0u ||
+            registers->ecx > USER_FS_MAX ||
+            registers->ecx == 0u ||
             fat16_list_root((char *)fs_buffer, USER_FS_MAX) < 0) {
             registers->eax = BRIGHTOS_SYSCALL_ERROR;
             return registers;
@@ -173,7 +173,7 @@ struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registe
             while (length < USER_FS_MAX && fs_buffer[length] != 0u) {
                 ++length;
             }
-            if (length >= registers->edx ||
+            if (length >= registers->ecx ||
                 !copy_user_out(registers->ebx, fs_buffer, length + 1u)) {
                 registers->eax = BRIGHTOS_SYSCALL_ERROR;
                 return registers;
