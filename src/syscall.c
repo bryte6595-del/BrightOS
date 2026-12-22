@@ -69,6 +69,10 @@ struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registe
         registers->eax = timer_ticks();
         return registers;
 
+    case BRIGHTOS_SYS_GET_ABI:
+        registers->eax = BRIGHTOS_ABI_VERSION;
+        return registers;
+
     case BRIGHTOS_SYS_YIELD:
         registers->eax = 0u;
         return (struct interrupt_registers *)tasking_preempt(registers);
@@ -111,6 +115,12 @@ int syscall_self_test(void)
 
     frame.eax = BRIGHTOS_SYS_GET_TICKS;
     if (syscall_dispatch(&frame) != &frame || frame.eax != expected_ticks) {
+        return 0;
+    }
+
+    frame.eax = BRIGHTOS_SYS_GET_ABI;
+    if (syscall_dispatch(&frame) != &frame ||
+        frame.eax != BRIGHTOS_ABI_VERSION) {
         return 0;
     }
 
