@@ -150,7 +150,7 @@ fi
 if ! grep -q "Paging: private upper-half address spaces; Ring 3 syscalls active." "$LOG_PATH" ||
    ! grep -q "BrightOS FAT16 partition test passed." "$LOG_PATH" ||
    ! grep -q "Hello from a BrightOS BRX application!" "$LOG_PATH" ||\
-   ! grep -q "BrightOS ELF user process OK" "$LOG_PATH" ||\
+   ! grep -q "BrightOS ABI v1 user syscall OK" "$LOG_PATH" ||\
    ! grep -q "BrightOS Ring 3 OK" "$LOG_PATH" ||\
    ! grep -q "brightos writable fat16 test" "$LOG_PATH" ||\
    ! grep -q "replacement content verified" "$LOG_PATH" ||\
