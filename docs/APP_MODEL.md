@@ -54,9 +54,13 @@ Required keys:
 - category: one short store category
 - description: concise plain-text summary
 
-The ABI must not be guessed or silently treated as compatible. Native
-third-party applications remain experimental until a stable userspace ABI is
-published. BRX is currently interpreted in the kernel and is not a secure
+The initial BrightOS i386 syscall ABI v1 is now published in
+`include/brightos/abi.h` and `include/brightos/syscall.h`. It provides ABI
+version discovery, ticks, yield, exit and bounded console write through INT
+0x80. This is a deliberately small ABI, not a complete POSIX environment.
+Applications must check the ABI version before using it. Native applications
+remain experimental until filesystem, process, memory and device APIs are
+stable. BRX is currently interpreted in the kernel and is not a secure
 userspace sandbox.
 
 ## Repository index: BRREPO v1
@@ -133,10 +137,12 @@ BRTHEME host-side container tooling; static ELF32 process loading from FAT16
 with documented limitations.
 
 Added in this foundation: BRREPO v1 deterministic repository index builder and
-verifier, with host-side integrity tests.
+verifier, with host-side integrity tests; initial i386 syscall ABI v1 headers,
+GET_ABI version negotiation and a Ring 3 ELF smoke test.
 
-Not implemented: kernel/userspace package installation service, stable public
-userspace ABI, dependency resolution, signed metadata, rollback, network stack,
+Not implemented: kernel/userspace package installation service, complete
+userspace runtime and filesystem API, dependency resolution, signed metadata,
+rollback, network stack,
 TLS client, graphical window manager or BrightStore UI.
 
 A package being buildable, indexable or extractable on a development host does
