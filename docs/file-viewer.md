@@ -1,18 +1,19 @@
 # Graphical file viewer
 
-The desktop file manager can display text files stored in the FAT16 root directory.
+The desktop file manager can open folders in the FAT16 root directory and display text files stored there or directly inside one of those folders.
 
 ## Controls
 
 - Press `F` to open the file manager.
-- Press a number from `1` to `9` to open the corresponding numbered root entry.
-- Press `B` to return to the file list.
+- Press a number from `1` to `9` to open the corresponding numbered entry.
+- Select a folder to view its contents.
+- Press `B` while viewing a file to return to its folder, or while inside a folder to return to the root directory.
 - Press `Q` to leave the desktop and return to the shell.
 
 ## Current limits
 
 - The viewer is read-only.
-- It reads root-directory files only. Directory navigation is not implemented yet.
+- Folder navigation supports one level of folders directly under the root. Nested folders are not supported yet.
 - Files larger than 1 KiB are not opened.
 - Non-printable bytes are shown as periods; this is a basic text viewer, not a binary editor.
 

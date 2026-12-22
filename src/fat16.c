@@ -1051,3 +1051,121 @@ int fat16_read_file(const fat16_file_t *file, fat16_u8 *buffer,
     *bytes_read = output_offset;
     return 1;
 }
+
+int fat16_find_directory_file(const char *directory, const char *name,
+                              fat16_file_t *file)
+{
+    u8 directory_name[11];
+    u8 short_name[11];
+    u32 directory_cluster = 0u;
+    u32 root_sector_index;
+    u32 chain_steps = 0u;
+    int found = 0;
+
+    if (!mounted || directory == (const char *)0 ||
+        name == (const char *)0 || file == (fat16_file_t *)0 ||
+        !make_short_name(directory, directory_name) ||
+        !make_short_name(name, short_name)) {
+        return 0;
+    }
+
+    /* Resolve the directory from the FAT16 root directory. */
+    for (root_sector_index = 0u;
+         root_sector_index < root_dir_sectors && !found;
+         ++root_sector_index) {
+        u32 entry_index;
+        if (!ata_read_sector(volume_start_lba + first_root_sector +
+                             root_sector_index, sector_buffer)) {
+            return -1;
+        }
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            const u8 *entry =
+                &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+            u32 index;
+            int matches = 1;
+
+            if (entry[0] == FAT16_END_OF_DIR) break;
+            if (entry[0] == FAT16_DELETED ||
+                entry[11] == FAT16_ATTR_LONG_NAME ||
+                (entry[11] & FAT16_ATTR_DIRECTORY) == 0u) {
+                continue;
+            }
+            for (index = 0u; index < 11u; ++index) {
+                if (entry[index] != directory_name[index]) {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (matches) {
+                directory_cluster = read_u16(&entry[26]);
+                found = 1;
+                break;
+            }
+        }
+    }
+
+    if (!found || directory_cluster < 2u ||
+        directory_cluster >= cluster_count + 2u) {
+        return found ? -1 : 0;
+    }
+
+    /* Search the directory cluster chain for a regular file. */
+    while (chain_steps++ < cluster_count) {
+        u32 sector_in_cluster;
+        for (sector_in_cluster = 0u;
+             sector_in_cluster < sectors_per_cluster;
+             ++sector_in_cluster) {
+            u32 entry_index;
+            u32 lba = first_data_sector +
+                      (directory_cluster - 2u) * sectors_per_cluster +
+                      sector_in_cluster;
+
+            if (lba >= total_sectors ||
+                !ata_read_sector(volume_start_lba + lba, sector_buffer)) {
+                return -1;
+            }
+
+            for (entry_index = 0u;
+                 entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+                 ++entry_index) {
+                const u8 *entry =
+                    &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+                u32 index;
+                int matches = 1;
+
+                if (entry[0] == FAT16_END_OF_DIR) return 0;
+                if (!is_regular_file(entry)) continue;
+                for (index = 0u; index < 11u; ++index) {
+                    if (entry[index] != short_name[index]) {
+                        matches = 0;
+                        break;
+                    }
+                }
+                if (matches) {
+                    format_name(entry, file->name);
+                    file->first_cluster = read_u16(&entry[26]);
+                    file->size = read_u32(&entry[28]);
+                    return 1;
+                }
+            }
+        }
+
+        {
+            u16 next_cluster;
+            if (!read_fat_entry(directory_cluster, &next_cluster) ||
+                next_cluster == FAT16_BAD_CLUSTER || next_cluster < 2u ||
+                (next_cluster < FAT16_EOC_MIN &&
+                 next_cluster >= cluster_count + 2u)) {
+                return -1;
+            }
+            if (next_cluster >= FAT16_EOC_MIN) return 0;
+            directory_cluster = next_cluster;
+        }
+    }
+
+    return -1;
+}
+
