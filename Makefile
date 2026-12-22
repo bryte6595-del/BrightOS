@@ -147,6 +147,7 @@ iso: tools iso-tools $(ISO)
 check: kernel verify smoke-tools
 	@python3 tools/brpkg.py selftest
 	@python3 tools/brmeta.py selftest
+	@python3 tools/brrepo.py selftest
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 
 run: kernel
