@@ -90,7 +90,7 @@ jobs:
 
           read_prompt()
           def command(value):
-              monitor.sendall(value.encode("ascii") + b"\\n")
+              monitor.sendall(value.encode("ascii") + b"\n")
               return read_prompt()
 
           for key, marker in [
