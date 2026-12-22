@@ -1,0 +1,73 @@
+#ifndef BRIGHTOS_USER_SYSCALL_H
+#define BRIGHTOS_USER_SYSCALL_H
+
+#include <brightos/abi.h>
+
+typedef unsigned int brightos_u32;
+
+/* Raw syscall helpers for the BrightOS i386 ABI. */
+static inline brightos_u32 brightos_syscall0(brightos_u32 number)
+{
+    brightos_u32 result;
+    __asm__ volatile ("int $0x80"
+                      : "=a"(result)
+                      : "0"(number)
+                      : "memory", "cc");
+    return result;
+}
+
+static inline brightos_u32 brightos_syscall1(brightos_u32 number,
+                                             brightos_u32 arg1)
+{
+    brightos_u32 result;
+    __asm__ volatile ("int $0x80"
+                      : "=a"(result)
+                      : "0"(number), "b"(arg1)
+                      : "memory", "cc");
+    return result;
+}
+
+static inline brightos_u32 brightos_syscall2(brightos_u32 number,
+                                             brightos_u32 arg1,
+                                             brightos_u32 arg2)
+{
+    brightos_u32 result;
+    __asm__ volatile ("int $0x80"
+                      : "=a"(result)
+                      : "0"(number), "b"(arg1), "c"(arg2)
+                      : "memory", "cc");
+    return result;
+}
+
+static inline brightos_u32 brightos_get_abi_version(void)
+{
+    return brightos_syscall0(BRIGHTOS_SYS_GET_ABI);
+}
+
+static inline brightos_u32 brightos_get_ticks(void)
+{
+    return brightos_syscall0(BRIGHTOS_SYS_GET_TICKS);
+}
+
+static inline brightos_u32 brightos_yield(void)
+{
+    return brightos_syscall0(BRIGHTOS_SYS_YIELD);
+}
+
+static inline brightos_u32 brightos_write(const char *buffer,
+                                          brightos_u32 length)
+{
+    return brightos_syscall2(BRIGHTOS_SYS_WRITE,
+                             (brightos_u32)(unsigned long)buffer, length);
+}
+
+static inline void brightos_exit(void) __attribute__((noreturn));
+static inline void brightos_exit(void)
+{
+    (void)brightos_syscall0(BRIGHTOS_SYS_EXIT);
+    for (;;) {
+        __asm__ volatile ("pause");
+    }
+}
+
+#endif
