@@ -39,6 +39,19 @@ static inline brightos_u32 brightos_syscall2(brightos_u32 number,
     return result;
 }
 
+static inline brightos_u32 brightos_syscall3(brightos_u32 number,
+                                             brightos_u32 arg1,
+                                             brightos_u32 arg2,
+                                             brightos_u32 arg3)
+{
+    brightos_u32 result;
+    __asm__ volatile ("int $0x80"
+                      : "=a"(result)
+                      : "0"(number), "b"(arg1), "c"(arg2), "d"(arg3)
+                      : "memory", "cc");
+    return result;
+}
+
 static inline brightos_u32 brightos_get_abi_version(void)
 {
     return brightos_syscall0(BRIGHTOS_SYS_GET_ABI);
@@ -58,6 +71,31 @@ static inline brightos_u32 brightos_write(const char *buffer,
                                           brightos_u32 length)
 {
     return brightos_syscall2(BRIGHTOS_SYS_WRITE,
+                             (brightos_u32)(unsigned long)buffer, length);
+}
+
+static inline brightos_u32 brightos_fs_list_root(char *buffer,
+                                                 brightos_u32 capacity)
+{
+    return brightos_syscall2(BRIGHTOS_SYS_FS_LIST_ROOT,
+                             (brightos_u32)(unsigned long)buffer, capacity);
+}
+
+static inline brightos_u32 brightos_fs_read_root(const char *name,
+                                                 void *buffer,
+                                                 brightos_u32 capacity)
+{
+    return brightos_syscall3(BRIGHTOS_SYS_FS_READ_ROOT,
+                             (brightos_u32)(unsigned long)name,
+                             (brightos_u32)(unsigned long)buffer, capacity);
+}
+
+static inline brightos_u32 brightos_fs_write_root(const char *name,
+                                                  const void *buffer,
+                                                  brightos_u32 length)
+{
+    return brightos_syscall3(BRIGHTOS_SYS_FS_WRITE_ROOT,
+                             (brightos_u32)(unsigned long)name,
                              (brightos_u32)(unsigned long)buffer, length);
 }
 
