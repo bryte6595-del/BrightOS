@@ -48,16 +48,23 @@ python3 - <<'PY'
 import pathlib
 import struct
 
-message = b"BrightOS ELF user process OK" + bytes([10])
+message = b"BrightOS ABI v1 user syscall OK" + bytes([10])
 entry = 0xC0000054
-code = (
-    bytes.fromhex("b8 03 00 00 00 bb 00 00 00 00 b9") +
-    struct.pack("<I", len(message)) +
-    bytes.fromhex("cd 80 b8 02 00 00 00 cd 80 eb fe")
-)
+code = bytearray()
+code += b"\\xb8" + struct.pack("<I", 4)       # GET_ABI
+code += b"\\xcd\\x80"
+code += b"\\x3d" + struct.pack("<I", 0x00010000)  # Require ABI v1
+code += b"\\x75\\xfe"                       # Stop if the ABI does not match
+code += b"\\xb8" + struct.pack("<I", 3)       # WRITE
+code += b"\\xbb" + struct.pack("<I", 0)       # patched message pointer
+message_pointer_offset = len(code) - 4
+code += b"\\xb9" + struct.pack("<I", len(message))
+code += b"\\xcd\\x80"
+code += b"\\xb8" + struct.pack("<I", 2)       # EXIT
+code += b"\\xcd\\x80\\xeb\\xfe"
 message_address = entry + len(code)
-struct.pack_into("<I", bytearray(code), 0, 0) if False else None
-code = code[:6] + struct.pack("<I", message_address) + code[10:]
+struct.pack_into("<I", code, message_pointer_offset, message_address)
+
 payload = bytearray(84 + len(code) + len(message))
 payload[:16] = bytes.fromhex("7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00")
 struct.pack_into("<HHIIIIIHHHHHH", payload, 16,
@@ -128,7 +135,7 @@ for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK B
         exit 1
     fi
 done
-if ! grep -q "BrightOS ELF user process OK" "$LOG_PATH"; then
+if ! grep -q "BrightOS ABI v1 user syscall OK" "$LOG_PATH"; then
     echo "ERROR: ELF user process did not print its success message" >&2
     exit 1
 fi
