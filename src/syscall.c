@@ -4,36 +4,94 @@
 #include "paging.h"
 #include "console.h"
 #include "serial.h"
+#include "fat16.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
 
 #define USER_WRITE_MAX 128u
+#define USER_FS_MAX 4096u
+#define USER_NAME_MAX 12u
 #define USER_ADDRESS_MIN 0xC0000000u
 
-static int copy_user_buffer(u32 address, u32 length, char *destination)
+static int user_range(u32 address, u32 length, int writable)
 {
     int space_id = tasking_current_space_id();
     u32 index;
 
-    if (space_id < 0 || length > USER_WRITE_MAX ||
-        address < USER_ADDRESS_MIN ||
+    if (space_id < 0 || address < USER_ADDRESS_MIN ||
         address > 0xFFFFFFFFu - length) {
         return 0;
     }
 
     for (index = 0u; index < length; ++index) {
         u32 flags;
-        u32 current = address + index;
+        if (!paging_space_query(space_id, address + index,
+                                (u32 *)0, &flags) ||
+            (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
+                (PAGING_FLAG_PRESENT | PAGING_FLAG_USER) ||
+            (writable && (flags & PAGING_FLAG_WRITABLE) == 0u)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int copy_user_in(u32 address, u32 length, u8 *destination,
+                        u32 maximum)
+{
+    u32 index;
+    if (length > maximum || (length != 0u &&
+        !user_range(address, length, 0))) {
+        return 0;
+    }
+    for (index = 0u; index < length; ++index) {
+        destination[index] = ((const u8 *)address)[index];
+    }
+    return 1;
+}
+
+static int copy_user_out(u32 address, const u8 *source, u32 length)
+{
+    u32 index;
+    if (length != 0u && !user_range(address, length, 1)) {
+        return 0;
+    }
+    for (index = 0u; index < length; ++index) {
+        ((u8 *)address)[index] = source[index];
+    }
+    return 1;
+}
+
+static int copy_user_name(u32 address, char *destination)
+{
+    u32 index;
+    int space_id = tasking_current_space_id();
+
+    if (space_id < 0 || address < USER_ADDRESS_MIN) {
+        return 0;
+    }
+    for (index = 0u; index <= USER_NAME_MAX; ++index) {
+        u32 flags;
+        u32 current;
+        char character;
+        if (address > 0xFFFFFFFFu - index) {
+            return 0;
+        }
+        current = address + index;
         if (!paging_space_query(space_id, current, (u32 *)0, &flags) ||
             (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
                 (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) {
             return 0;
         }
-        destination[index] = ((const char *)address)[index];
+        character = ((const char *)current)[0];
+        destination[index] = character;
+        if (character == '\0') {
+            return index != 0u;
+        }
     }
-    destination[length] = '\0';
-    return 1;
+    destination[USER_NAME_MAX + 1u] = '\0';
+    return 0;
 }
 
 struct interrupt_registers {
@@ -59,6 +117,8 @@ _Static_assert(sizeof(struct interrupt_registers) == 56u,
 struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registers)
 {
     static char write_buffer[USER_WRITE_MAX + 1u];
+    static char file_name[USER_NAME_MAX + 2u];
+    static u8 fs_buffer[USER_FS_MAX];
 
     if (registers == (struct interrupt_registers *)0) {
         return registers;
@@ -83,22 +143,82 @@ struct interrupt_registers *syscall_dispatch(struct interrupt_registers *registe
             registers->eax = 0u;
             return (struct interrupt_registers *)tasking_preempt(registers);
         }
-        registers->eax = 0xFFFFFFFFu;
+        registers->eax = BRIGHTOS_SYSCALL_ERROR;
         return registers;
 
     case BRIGHTOS_SYS_WRITE:
         if ((registers->cs & 3u) != 3u ||
-            !copy_user_buffer(registers->ebx, registers->ecx, write_buffer)) {
-            registers->eax = 0xFFFFFFFFu;
+            registers->ecx > USER_WRITE_MAX ||
+            !copy_user_in(registers->ebx, registers->ecx,
+                          (u8 *)write_buffer, USER_WRITE_MAX)) {
+            registers->eax = BRIGHTOS_SYSCALL_ERROR;
             return registers;
         }
+        write_buffer[registers->ecx] = '\0';
         console_write(write_buffer);
         serial_write(write_buffer);
         registers->eax = registers->ecx;
         return registers;
 
+    case BRIGHTOS_SYS_FS_LIST_ROOT:
+        if ((registers->cs & 3u) != 3u ||
+            registers->edx > USER_FS_MAX ||
+            registers->edx == 0u ||
+            fat16_list_root((char *)fs_buffer, USER_FS_MAX) < 0) {
+            registers->eax = BRIGHTOS_SYSCALL_ERROR;
+            return registers;
+        }
+        {
+            u32 length = 0u;
+            while (length < USER_FS_MAX && fs_buffer[length] != 0u) {
+                ++length;
+            }
+            if (length >= registers->edx ||
+                !copy_user_out(registers->ebx, fs_buffer, length + 1u)) {
+                registers->eax = BRIGHTOS_SYSCALL_ERROR;
+                return registers;
+            }
+            registers->eax = length;
+            return registers;
+        }
+
+    case BRIGHTOS_SYS_FS_READ_ROOT:
+        if ((registers->cs & 3u) != 3u ||
+            !copy_user_name(registers->ebx, file_name) ||
+            registers->edx > USER_FS_MAX) {
+            registers->eax = BRIGHTOS_SYSCALL_ERROR;
+            return registers;
+        }
+        {
+            fat16_file_t file;
+            u32 bytes_read = 0u;
+            int found = fat16_find_root(file_name, &file);
+            if (found != 1 || file.size > registers->edx ||
+                file.size > USER_FS_MAX ||
+                !fat16_read_file(&file, fs_buffer, USER_FS_MAX, &bytes_read) ||
+                bytes_read != file.size ||
+                !copy_user_out(registers->ecx, fs_buffer, bytes_read)) {
+                registers->eax = BRIGHTOS_SYSCALL_ERROR;
+                return registers;
+            }
+            registers->eax = bytes_read;
+            return registers;
+        }
+
+    case BRIGHTOS_SYS_FS_WRITE_ROOT:
+        if ((registers->cs & 3u) != 3u ||
+            !copy_user_name(registers->ebx, file_name) ||
+            !copy_user_in(registers->ecx, registers->edx,
+                          fs_buffer, USER_FS_MAX) ||
+            !fat16_write_root_file(file_name, fs_buffer, registers->edx)) {
+            registers->eax = BRIGHTOS_SYSCALL_ERROR;
+            return registers;
+        }
+        registers->eax = registers->edx;
+        return registers;
+
     default:
-        registers->eax = 0xFFFFFFFFu;
+        registers->eax = BRIGHTOS_SYSCALL_ERROR;
         return registers;
     }
 }
