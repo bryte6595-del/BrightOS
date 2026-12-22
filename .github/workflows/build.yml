@@ -115,12 +115,21 @@ jobs:
               raise SystemExit("ERROR: selected root file did not open")
 
           command("sendkey b")
+          deadline = time.monotonic() + 5
+          while time.monotonic() < deadline:
+              if "BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED" in serial.read_text(errors="replace"):
+                  break
+              time.sleep(0.1)
+          else:
+              raise SystemExit("ERROR: file viewer did not return to the file list")
+
           command("sendkey q")
-          command("quit")
+          # QEMU exits immediately after this command, so do not wait for a prompt.
+          monitor.sendall(b"quit\\n")
           monitor.close()
           PY
           cat build/desktop-qemu.log
-          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_SELECT BRIGHTOS_DESKTOP_FILE_OPEN_OK; do
+          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_SELECT BRIGHTOS_DESKTOP_FILE_OPEN_OK BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED; do
             grep -q "$marker" build/desktop-qemu.log || {
               echo "ERROR: graphical desktop test marker missing: $marker" >&2
               cat build/desktop-monitor.log >&2
