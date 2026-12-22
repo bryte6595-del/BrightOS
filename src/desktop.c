@@ -476,6 +476,7 @@ void desktop_run(void)
                    (key == 'b' || key == 'B')) {
             file_view_active = 0;
             file_view_error = 0;
+            serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
         }
         if (key == 't' || key == 'T') open_app(APP_TERMINAL);
         if (key == 's' || key == 'S') open_app(APP_SETTINGS);
