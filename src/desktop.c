@@ -30,6 +30,7 @@ static int drag_offset_x;
 static int drag_offset_y;
 static int file_view_active;
 static int file_view_error;
+static char current_directory[13];
 static char opened_file_name[13];
 static char file_contents[1024];
 static u32 file_contents_size;
@@ -157,14 +158,18 @@ static void draw_file_listing(u32 x, u32 y)
     u32 fg = rgb(205u, 219u, 238u);
     u32 bg = rgb(24u, 37u, 55u);
 
-    text(x, y, "HOME / ROOT FILES", rgb(115u, 180u, 244u), bg);
+    text(x, y, current_directory[0] != '\0' ?
+         current_directory : "HOME / ROOT FILES",
+         rgb(115u, 180u, 244u), bg);
     y += 24u;
     if (!fat16_is_mounted()) {
         text(x, y, "NO FAT16 DISK IS MOUNTED", fg, bg);
         return;
     }
 
-    count = fat16_list_root(listing, sizeof(listing));
+    count = current_directory[0] != '\0' ?
+            fat16_list_directory(current_directory, listing, sizeof(listing)) :
+            fat16_list_root(listing, sizeof(listing));
     if (count < 0) {
         text(x, y, "DIRECTORY READ FAILED", rgb(255u, 151u, 137u), bg);
         return;
@@ -202,14 +207,14 @@ static void draw_file_listing(u32 x, u32 y)
     }
 }
 
-
-static void open_root_file(u32 selection)
+static void open_selected_entry(u32 selection)
 {
     char listing[512];
     char name[13];
     u32 row = 0u;
     u32 column = 0u;
     u32 index;
+    int is_directory = 0;
     fat16_file_t file;
     u32 bytes_read = 0u;
 
@@ -219,7 +224,9 @@ static void open_root_file(u32 selection)
         file_view_error = 1;
         return;
     }
-    if (fat16_list_root(listing, sizeof(listing)) < 0) {
+    if (current_directory[0] != '\0' ?
+        fat16_list_directory(current_directory, listing, sizeof(listing)) < 0 :
+        fat16_list_root(listing, sizeof(listing)) < 0) {
         file_view_error = 2;
         return;
     }
@@ -230,21 +237,46 @@ static void open_root_file(u32 selection)
         if (ch == '\0') break;
         if (ch == '\n' || ch == '\r') {
             if (row == selection) {
-                name[column] = '\0';
+                if (column != 0u && name[column - 1u] == '/') {
+                    name[--column] = '\0';
+                    is_directory = 1;
+                } else {
+                    name[column] = '\0';
+                }
                 break;
             }
             ++row;
             column = 0u;
         } else if (column < sizeof(name) - 1u) {
-            if (ch == '/') {
-                file_view_error = 3;
-                return;
-            }
             name[column++] = ch;
         }
     }
 
-    if (name[0] == '\0' || fat16_find_root(name, &file) != 1) {
+    if (name[0] == '\0') {
+        file_view_error = 3;
+        return;
+    }
+
+    if (is_directory) {
+        char verify[512];
+        u32 copy_index;
+        if (current_directory[0] != '\0' ||
+            fat16_list_directory(name, verify, sizeof(verify)) < 0) {
+            file_view_error = 3;
+            return;
+        }
+        for (copy_index = 0u; copy_index < sizeof(current_directory); ++copy_index) {
+            current_directory[copy_index] = name[copy_index];
+            if (name[copy_index] == '\0') break;
+        }
+        current_directory[sizeof(current_directory) - 1u] = '\0';
+        serial_write("BRIGHTOS_DESKTOP_FOLDER_OPEN_OK\n");
+        return;
+    }
+
+    if ((current_directory[0] == '\0' ?
+         fat16_find_root(name, &file) :
+         fat16_find_directory_file(current_directory, name, &file)) != 1) {
         file_view_error = 3;
         return;
     }
@@ -332,7 +364,7 @@ static void draw_window(void)
         } else {
             draw_file_listing(x + 18u, y + 52u);
             text(x + 18u, y + window_h - 28u,
-                 "PRESS 1-9 TO OPEN A ROOT FILE",
+                 "PRESS 1-9 TO OPEN | B TO GO BACK",
                  rgb(183u, 199u, 220u), body);
         }
     } else if (active_app == APP_TERMINAL) {
@@ -396,6 +428,7 @@ static void open_app(int app)
     active_app = app;
     file_view_active = 0;
     file_view_error = 0;
+    if (app == APP_FILES) current_directory[0] = '\0';
     window_w = screen_w > 620u ? screen_w - 120u : screen_w - 40u;
     if (window_w > 540u) window_w = 540u;
     window_h = screen_h > 500u ? screen_h - 170u : screen_h - 130u;
@@ -471,12 +504,16 @@ void desktop_run(void)
         if (active_app == APP_FILES && !file_view_active &&
             key >= '1' && key <= '9') {
             serial_write("BRIGHTOS_DESKTOP_FILE_SELECT\n");
-            open_root_file((u32)(key - '1'));
-        } else if (active_app == APP_FILES && file_view_active &&
-                   (key == 'b' || key == 'B')) {
-            file_view_active = 0;
-            file_view_error = 0;
-            serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
+            open_selected_entry((u32)(key - '1'));
+        } else if (active_app == APP_FILES && (key == 'b' || key == 'B')) {
+            if (file_view_active) {
+                file_view_active = 0;
+                file_view_error = 0;
+                serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
+            } else if (current_directory[0] != '\0') {
+                current_directory[0] = '\0';
+                serial_write("BRIGHTOS_DESKTOP_FOLDER_CLOSED\n");
+            }
         }
         if (key == 't' || key == 'T') open_app(APP_TERMINAL);
         if (key == 's' || key == 'S') open_app(APP_SETTINGS);
