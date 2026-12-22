@@ -51,17 +51,17 @@ import struct
 message = b"BrightOS ABI v1 user syscall OK" + bytes([10])
 entry = 0xC0000054
 code = bytearray()
-code += b"\\xb8" + struct.pack("<I", 4)       # GET_ABI
-code += b"\\xcd\\x80"
-code += b"\\x3d" + struct.pack("<I", 0x00010000)  # Require ABI v1
-code += b"\\x75\\xfe"                       # Stop if the ABI does not match
-code += b"\\xb8" + struct.pack("<I", 3)       # WRITE
-code += b"\\xbb" + struct.pack("<I", 0)       # patched message pointer
+code += b"\xb8" + struct.pack("<I", 4)       # GET_ABI
+code += b"\xcd\x80"
+code += b"\x3d" + struct.pack("<I", 0x00010000)  # Require ABI v1
+code += b"\x75\xfe"                       # Stop if the ABI does not match
+code += b"\xb8" + struct.pack("<I", 3)       # WRITE
+code += b"\xbb" + struct.pack("<I", 0)       # patched message pointer
 message_pointer_offset = len(code) - 4
-code += b"\\xb9" + struct.pack("<I", len(message))
-code += b"\\xcd\\x80"
-code += b"\\xb8" + struct.pack("<I", 2)       # EXIT
-code += b"\\xcd\\x80\\xeb\\xfe"
+code += b"\xb9" + struct.pack("<I", len(message))
+code += b"\xcd\x80"
+code += b"\xb8" + struct.pack("<I", 2)       # EXIT
+code += b"\xcd\x80\xeb\xfe"
 message_address = entry + len(code)
 struct.pack_into("<I", code, message_pointer_offset, message_address)
 
