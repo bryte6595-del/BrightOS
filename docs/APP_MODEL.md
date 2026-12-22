@@ -55,12 +55,12 @@ Required keys:
 - description: concise plain-text summary
 
 The initial BrightOS i386 syscall ABI v1 is now published in
-`include/brightos/abi.h` and `include/brightos/syscall.h`. It provides ABI
-version discovery, ticks, yield, exit and bounded console write through INT
-0x80. This is a deliberately small ABI, not a complete POSIX environment.
+`include/brightos/abi.h` and `include/brightos/syscall.h`. It provides ABI version discovery, ticks, yield, exit, bounded console write,
+and bounded FAT16 root-list/read/write calls through INT 0x80. Filesystem
+calls are Ring 3-only, use 8.3 root filenames and cap each transfer at 4096
+bytes. This is a deliberately small ABI, not a complete POSIX environment.
 Applications must check the ABI version before using it. Native applications
-remain experimental until filesystem, process, memory and device APIs are
-stable. BRX is currently interpreted in the kernel and is not a secure
+remain experimental until process, memory and device APIs are stable. BRX is currently interpreted in the kernel and is not a secure
 userspace sandbox.
 
 ## Repository index: BRREPO v1
@@ -137,11 +137,14 @@ BRTHEME host-side container tooling; static ELF32 process loading from FAT16
 with documented limitations.
 
 Added in this foundation: BRREPO v1 deterministic repository index builder and
-verifier, with host-side integrity tests; initial i386 syscall ABI v1 headers,
-GET_ABI version negotiation and a Ring 3 ELF smoke test.
+verifier, with host-side integrity tests; initial i386 syscall ABI v1 headers, GET_ABI version negotiation, bounded
+Ring 3 FAT16 root filesystem calls, public syscall wrappers and a compile-only
+header test. The filesystem calls are not yet covered by a dedicated Ring 3
+runtime test.
 
 Not implemented: kernel/userspace package installation service, complete
-userspace runtime and filesystem API, dependency resolution, signed metadata,
+userspace runtime, nested/VFS filesystem API, filesystem syscall runtime tests,
+dependency resolution, signed metadata,
 rollback, network stack,
 TLS client, graphical window manager or BrightStore UI.
 
