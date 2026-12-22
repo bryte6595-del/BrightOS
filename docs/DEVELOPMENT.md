@@ -2,13 +2,18 @@
 
 ## Current architecture
 
-The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a six-entry GDT containing kernel and user code/data descriptors plus a 32-bit TSS, and a 256-entry IDT. Ring 3 tasks can enter through the DPL 3 syscall gate at vector 0x80. The initial ABI provides GET_TICKS, YIELD, EXIT, and bounded WRITE; WRITE validates user mappings and copies at most 128 bytes into a kernel buffer. The scheduler switches address spaces and TSS esp0 with the selected task. User-mode exceptions terminate the offending user task; kernel exceptions still halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
+The current kernel is an original 32-bit x86 protected-mode kernel loaded by GRUB using the Multiboot v1 protocol. It installs a six-entry GDT containing kernel and user code/data descriptors plus a 32-bit TSS, and a 256-entry IDT. Ring 3 tasks can enter through the DPL 3 syscall gate at vector 0x80. The initial versioned i386 ABI v1 provides GET_ABI, GET_TICKS, YIELD, EXIT,
+and bounded WRITE; WRITE validates user mappings and copies at most 128 bytes
+into a kernel buffer. Shared definitions and freestanding inline wrappers live
+in `include/brightos/abi.h` and `include/brightos/syscall.h`. The scheduler switches address spaces and TSS esp0 with the selected task. User-mode exceptions terminate the offending user task; kernel exceptions still halt the kernel. The legacy PIC is remapped, IRQ0 drives a 100 Hz PIT tick, and IRQ1 places keyboard scancodes into a ring buffer.
 
 The linker creates separate executable/read-only and writable load segments. The build rejects unresolved symbols and writable/executable ELF load segments.
 
 ## Privilege-transition groundwork
 
-The GDT contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` is updated on task switches: user tasks receive their own kernel-stack top, while the kernel task restores the dedicated privilege stack. Vector `0x80` is a DPL 3 interrupt gate. The ABI returns values through EAX and currently supports `GET_TICKS`, `YIELD`, `EXIT`, and `WRITE`. The QEMU Ring 3 tests run two user tasks concurrently in one address space, reject writable executable entry pages and misaligned user stacks, validate rejected supervisor-only and cross-page buffers, verify a valid syscall write, and deliberately trigger a user write-protection fault. The faulting task is terminated, its address-space reference is released, and the kernel continues. This is an early user-mode milestone, not a general process runtime.
+The GDT contains Ring 3 code/data descriptors and a loaded 32-bit TSS. `ss0:esp0` is updated on task switches: user tasks receive their own kernel-stack top, while the kernel task restores the dedicated privilege stack. Vector `0x80` is a DPL 3 interrupt gate. The ABI returns values through EAX and supports `GET_ABI`, `GET_TICKS`,
+`YIELD`, `EXIT`, and `WRITE`. The `GET_ABI` call returns `0x00010000` for ABI
+v1. User programs should check this value before relying on syscall semantics. The QEMU Ring 3 tests run two user tasks concurrently in one address space, reject writable executable entry pages and misaligned user stacks, validate rejected supervisor-only and cross-page buffers, verify a valid syscall write, and deliberately trigger a user write-protection fault. The faulting task is terminated, its address-space reference is released, and the kernel continues. This is an early user-mode milestone, not a general process runtime.
 
 ## Physical memory manager and paging
 
@@ -24,7 +29,9 @@ An initial 64 KiB heap arena lives in kernel BSS. It uses 8-byte alignment, firs
 
 The kernel has a round-robin scheduler with up to four kernel tasks and separate 4 KiB stacks. IRQ0 at 100 Hz saves the interrupted register frame and selects another runnable task; the ISR epilogue restores that task through IRET. `task_yield()` invokes software interrupt vector 48, which uses the same saved-frame scheduler path without acknowledging a PIC IRQ. Task exit, dead-slot reuse, and task counters are supported. The boot-time self-test first checks cooperative handoff, then runs two CPU-bound workers that deliberately never yield and verifies both complete. A background task increments a heartbeat; the shell exposes task count/current ID/heartbeat.
 
-The fixed task table has four slots and statically allocated 4 KiB kernel stacks. Kernel tasks share the kernel page directory; user tasks select a private address space and TSS kernel stack on every context switch. A built-in QEMU test enters Ring 3, exercises the syscall gate, and exits back to the kernel task. This is not yet a general process loader, resource manager, or priority scheduler. There is no locking API. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
+The fixed task table has four slots and statically allocated 4 KiB kernel stacks. Kernel tasks share the kernel page directory; user tasks select a private address space and TSS kernel stack on every context switch. A built-in QEMU test enters Ring 3, checks ABI v1 through `GET_ABI`, writes a
+message using the public userspace wrapper contract, and exits back to the
+kernel task. The build also compile-checks the public header. This is not yet a general process loader, resource manager, or priority scheduler. There is no locking API. Kernel code must keep interrupt handlers short and must not block while holding scheduler-critical state.
 
 ## ATA and FAT16 storage
 
@@ -85,7 +92,7 @@ The ISO is written to `build/brightos.iso`. To launch it interactively, run `mak
 - Ring 3 is only smoke-tested with a tiny built-in task; there is no general native executable loader or production process lifecycle.
 - BRX runs in a kernel interpreter, not a user-mode sandbox.
 - The fixed four-task limit remains; arbitrary user mapping ownership and automatic resource reclamation are incomplete.
-- The initial syscall ABI is deliberately small; WRITE is limited to 128 bytes.
+- The initial syscall ABI v1 is deliberately small; WRITE is limited to 128 bytes and there are no filesystem, process-spawn, memory-allocation, or device-control syscalls.
 - The 4 MiB static identity page-table template is memory-heavy.
 - ATA supports only the primary-master LBA28 PIO interface and single-sector operations; no DMA, interrupts, or secondary channel.
 - FAT16 supports root 8.3 files, basic file creation, empty root subdirectories and directory listing only; no nested file creation, overwrite/delete, FAT32, long names, journaling, or extended partitions.
