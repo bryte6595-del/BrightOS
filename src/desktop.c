@@ -28,6 +28,11 @@ static int mouse_available;
 static int dragging;
 static int drag_offset_x;
 static int drag_offset_y;
+static int file_view_active;
+static int file_view_error;
+static char opened_file_name[13];
+static char file_contents[1024];
+static u32 file_contents_size;
 static u8 previous_buttons;
 
 static u32 rgb(u8 r, u8 g, u8 b)
@@ -174,7 +179,13 @@ static void draw_file_listing(u32 x, u32 y)
         if (ch == '\0') break;
         if (ch == '\n' || ch == '\r') {
             line[column] = '\0';
-            if (column != 0u) text(x, y + row * 17u, line, fg, bg);
+            if (column != 0u) {
+                if (row < 9u) {
+                    char number[3] = { (char)('1' + row), '.', '\0' };
+                    text(x - 14u, y + row * 17u, number, fg, bg);
+                }
+                text(x, y + row * 17u, line, fg, bg);
+            }
             ++row;
             column = 0u;
         } else if (column < sizeof(line) - 1u) {
@@ -183,7 +194,113 @@ static void draw_file_listing(u32 x, u32 y)
     }
     if (column != 0u && row < 13u) {
         line[column] = '\0';
+        if (row < 9u) {
+            char number[3] = { (char)('1' + row), '.', '\0' };
+            text(x - 14u, y + row * 17u, number, fg, bg);
+        }
         text(x, y + row * 17u, line, fg, bg);
+    }
+}
+
+
+static void open_root_file(u32 selection)
+{
+    char listing[512];
+    char name[13];
+    u32 row = 0u;
+    u32 column = 0u;
+    u32 index;
+    fat16_file_t file;
+    u32 bytes_read = 0u;
+
+    file_view_active = 0;
+    file_view_error = 0;
+    if (!fat16_is_mounted()) {
+        file_view_error = 1;
+        return;
+    }
+    if (fat16_list_root(listing, sizeof(listing)) < 0) {
+        file_view_error = 2;
+        return;
+    }
+
+    name[0] = '\0';
+    for (index = 0u; index < sizeof(listing); ++index) {
+        char ch = listing[index];
+        if (ch == '\0') break;
+        if (ch == '\n' || ch == '\r') {
+            if (row == selection) {
+                name[column] = '\0';
+                break;
+            }
+            ++row;
+            column = 0u;
+        } else if (column < sizeof(name) - 1u) {
+            if (ch == '/') {
+                file_view_error = 3;
+                return;
+            }
+            name[column++] = ch;
+        }
+    }
+
+    if (name[0] == '\0' || fat16_find_root(name, &file) != 1) {
+        file_view_error = 3;
+        return;
+    }
+    if (file.size > sizeof(file_contents) ||
+        !fat16_read_file(&file, (fat16_u8 *)file_contents,
+                         sizeof(file_contents), &bytes_read)) {
+        file_view_error = 4;
+        return;
+    }
+
+    for (index = 0u; index < sizeof(opened_file_name); ++index) {
+        opened_file_name[index] = file.name[index];
+        if (file.name[index] == '\0') break;
+    }
+    opened_file_name[sizeof(opened_file_name) - 1u] = '\0';
+    file_contents_size = bytes_read;
+    file_view_active = 1;
+    serial_write("BRIGHTOS_DESKTOP_FILE_OPEN_OK\n");
+}
+
+static void draw_file_contents(u32 x, u32 y)
+{
+    u32 offset = 0u;
+    u32 row;
+    u32 bg = rgb(24u, 37u, 55u);
+    char line[53];
+
+    text(x, y, opened_file_name, rgb(115u, 180u, 244u), bg);
+    text(x + 150u, y, "B: BACK TO FILES", rgb(183u, 199u, 220u), bg);
+    y += 25u;
+
+    if (file_view_error != 0) {
+        text(x, y, file_view_error == 1 ? "NO DISK IS MOUNTED" :
+             file_view_error == 2 ? "DIRECTORY READ FAILED" :
+             file_view_error == 3 ? "FOLDER OR FILE NOT FOUND" :
+             "FILE TOO LARGE OR READ FAILED",
+             rgb(255u, 151u, 137u), bg);
+        return;
+    }
+
+    for (row = 0u; row < 13u && offset < file_contents_size; ++row) {
+        u32 column = 0u;
+        while (offset < file_contents_size && column < sizeof(line) - 1u) {
+            char ch = file_contents[offset++];
+            if (ch == '\n') break;
+            if (ch == '\r') continue;
+            if (ch < 32 || ch > 126) ch = '.';
+            line[column++] = ch;
+        }
+        line[column] = '\0';
+        text(x, y + row * 17u, line, rgb(205u, 219u, 238u), bg);
+    }
+    if (file_contents_size == 0u) {
+        text(x, y, "EMPTY FILE", rgb(205u, 219u, 238u), bg);
+    } else if (offset < file_contents_size) {
+        text(x, y + 13u * 17u, "FILE CONTINUES...", rgb(183u, 199u, 220u), bg);
     }
 }
 
@@ -210,7 +327,14 @@ static void draw_window(void)
          white, rgb(145u, 55u, 65u));
 
     if (active_app == APP_FILES) {
-        draw_file_listing(x + 18u, y + 52u);
+        if (file_view_active || file_view_error != 0) {
+            draw_file_contents(x + 18u, y + 52u);
+        } else {
+            draw_file_listing(x + 18u, y + 52u);
+            text(x + 18u, y + window_h - 28u,
+                 "PRESS 1-9 TO OPEN A ROOT FILE",
+                 rgb(183u, 199u, 220u), body);
+        }
     } else if (active_app == APP_TERMINAL) {
         text(x + 18u, y + 54u, "BRIGHTOS TEXT SHELL",
              rgb(111u, 185u, 255u), body);
@@ -270,6 +394,8 @@ static void redraw(void)
 static void open_app(int app)
 {
     active_app = app;
+    file_view_active = 0;
+    file_view_error = 0;
     window_w = screen_w > 620u ? screen_w - 120u : screen_w - 40u;
     if (window_w > 540u) window_w = 540u;
     window_h = screen_h > 500u ? screen_h - 170u : screen_h - 130u;
@@ -338,7 +464,20 @@ void desktop_run(void)
     for (;;) {
         int key = keyboard_getchar();
         if (key == 'q' || key == 'Q') return;
-        if (key == 'f' || key == 'F') open_app(APP_FILES);
+        if (key == 'f' || key == 'F') {
+            open_app(APP_FILES);
+            serial_write("BRIGHTOS_DESKTOP_FILES_OPENED\n");
+        }
+        if (active_app == APP_FILES && !file_view_active &&
+            key >= '1' && key <= '9') {
+            serial_write("BRIGHTOS_DESKTOP_FILE_SELECT\n");
+            open_root_file((u32)(key - '1'));
+        } else if (active_app == APP_FILES && file_view_active &&
+                   (key == 'b' || key == 'B')) {
+            file_view_active = 0;
+            file_view_error = 0;
+            serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
+        }
         if (key == 't' || key == 'T') open_app(APP_TERMINAL);
         if (key == 's' || key == 'S') open_app(APP_SETTINGS);
         if (key == 'x' || key == 'X') active_app = APP_NONE;

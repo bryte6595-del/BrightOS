@@ -124,6 +124,13 @@ int mouse_init(void)
         return mouse_failure("write controller configuration");
     if (!controller_command(0xA8u))
         return mouse_failure("enable auxiliary port");
+    /*
+     * The keyboard port was disabled above while the controller was being
+     * reconfigured. Re-enable it before returning, otherwise the desktop's
+     * keyboard IRQ queue stays silent even though mouse input works.
+     */
+    if (!controller_command(0xAEu))
+        return mouse_failure("re-enable keyboard port");
     if (!mouse_command(0xF6u)) return mouse_failure("mouse defaults command not acknowledged");
     if (!mouse_command(0xF4u)) return mouse_failure("mouse enable command not acknowledged");
 

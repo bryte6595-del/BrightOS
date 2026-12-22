@@ -35,24 +35,104 @@ jobs:
       - name: Build the bootable ISO
         run: make iso
 
-      - name: Boot the graphical desktop and test PS/2 mouse in QEMU
+      - name: Boot desktop and exercise the graphical file viewer in QEMU
         run: |
-          set +e
-          timeout --signal=TERM --kill-after=5s 25s qemu-system-i386 \
+          set -euo pipefail
+          qemu-system-i386 \
             -machine pc -m 128M -display none -boot d \
             -cdrom build/brightos.iso \
+            -drive file=build/test-disk.img,format=raw,if=ide,index=0 \
             -serial file:build/desktop-qemu.log \
-            -monitor none -no-reboot -no-shutdown
-          qemu_status=$?
-          set -e
-          if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
-            echo "ERROR: graphical QEMU boot exited unexpectedly: $qemu_status" >&2
-            exit 1
-          fi
+            -monitor unix:build/desktop-monitor.sock,server,nowait \
+            -no-reboot -no-shutdown >build/desktop-monitor.log 2>&1 &
+          qemu_pid=$!
+          cleanup() {
+            kill "$qemu_pid" 2>/dev/null || true
+            wait "$qemu_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import pathlib
+          import socket
+          import time
+
+          serial = pathlib.Path("build/desktop-qemu.log")
+          monitor_path = "build/desktop-monitor.sock"
+
+          deadline = time.monotonic() + 20
+          while time.monotonic() < deadline:
+              if serial.exists() and "BRIGHTOS_DESKTOP_READY" in serial.read_text(errors="replace"):
+                  break
+              time.sleep(0.1)
+          else:
+              raise SystemExit("ERROR: desktop did not become ready for keyboard input")
+
+          monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          monitor.settimeout(5)
+          deadline = time.monotonic() + 10
+          while time.monotonic() < deadline:
+              try:
+                  monitor.connect(monitor_path)
+                  break
+              except (FileNotFoundError, ConnectionRefusedError):
+                  time.sleep(0.1)
+          else:
+              raise SystemExit("ERROR: QEMU monitor socket did not become available")
+
+          def read_prompt():
+              data = b""
+              while not data.endswith(b"(qemu) "):
+                  chunk = monitor.recv(4096)
+                  if not chunk:
+                      raise RuntimeError("QEMU monitor disconnected")
+                  data += chunk
+              return data
+
+          read_prompt()
+          def command(value):
+              monitor.sendall(value.encode("ascii") + b"\n")
+              return read_prompt()
+
+          for key, marker in [
+              ("f", "BRIGHTOS_DESKTOP_FILES_OPENED"),
+              ("1", "BRIGHTOS_DESKTOP_FILE_SELECT"),
+          ]:
+              command("sendkey " + key)
+              deadline = time.monotonic() + 5
+              while time.monotonic() < deadline:
+                  if marker in serial.read_text(errors="replace"):
+                      break
+                  time.sleep(0.1)
+              else:
+                  raise SystemExit("ERROR: keyboard action did not produce " + marker)
+
+          deadline = time.monotonic() + 5
+          while time.monotonic() < deadline:
+              if "BRIGHTOS_DESKTOP_FILE_OPEN_OK" in serial.read_text(errors="replace"):
+                  break
+              time.sleep(0.1)
+          else:
+              raise SystemExit("ERROR: selected root file did not open")
+
+          command("sendkey b")
+          deadline = time.monotonic() + 5
+          while time.monotonic() < deadline:
+              if "BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED" in serial.read_text(errors="replace"):
+                  break
+              time.sleep(0.1)
+          else:
+              raise SystemExit("ERROR: file viewer did not return to the file list")
+
+          command("sendkey q")
+          # QEMU exits immediately after this command, so do not wait for a prompt.
+          monitor.sendall(b"quit\\n")
+          monitor.close()
+          PY
           cat build/desktop-qemu.log
-          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY; do
+          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_SELECT BRIGHTOS_DESKTOP_FILE_OPEN_OK BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED; do
             grep -q "$marker" build/desktop-qemu.log || {
-              echo "ERROR: graphical boot marker missing: $marker" >&2
+              echo "ERROR: graphical desktop test marker missing: $marker" >&2
+              cat build/desktop-monitor.log >&2
               exit 1
             }
           done
@@ -66,5 +146,6 @@ jobs:
             build/qemu-smoke.log
             build/qemu-monitor.log
             build/desktop-qemu.log
+            build/desktop-monitor.log
           if-no-files-found: warn
           retention-days: 14
