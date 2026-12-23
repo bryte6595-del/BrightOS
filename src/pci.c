@@ -30,6 +30,7 @@ struct pci_function {
 
 static struct pci_function functions[PCI_MAX_FUNCTIONS];
 static u32 function_count;
+static u32 usb_controller_count;
 static int initialized;
 
 static void pci_out32(u16 port, u32 value)
@@ -91,6 +92,24 @@ static void pci_record(u8 bus, u8 device, u8 function)
     entry->programming_interface = (u8)(class_register >> 8);
     entry->header_type = (u8)(header_register >> 16);
 
+    if (entry->class_code == 0x0Cu && entry->subclass == 0x03u) {
+        ++usb_controller_count;
+        serial_write("BRIGHTOS_USB_CONTROLLER_DETECTED ");
+        serial_write_hex("BDF=", ((u32)bus << 16) |
+                                  ((u32)device << 8) | function);
+        if (entry->programming_interface == 0x00u) {
+            serial_write("USB_CONTROLLER=UHCI\n");
+        } else if (entry->programming_interface == 0x10u) {
+            serial_write("USB_CONTROLLER=OHCI\n");
+        } else if (entry->programming_interface == 0x20u) {
+            serial_write("USB_CONTROLLER=EHCI\n");
+        } else if (entry->programming_interface == 0x30u) {
+            serial_write("USB_CONTROLLER=xHCI\n");
+        } else {
+            serial_write("USB_CONTROLLER=unknown\n");
+        }
+    }
+
     serial_write("PCI ");
     serial_write_hex("BDF=", ((u32)bus << 16) |
                               ((u32)device << 8) | function);
@@ -105,6 +124,7 @@ int pci_init(void)
     u32 device;
 
     function_count = 0u;
+    usb_controller_count = 0u;
     initialized = 0;
 
     for (bus = 0u; bus < 256u; ++bus) {
@@ -146,4 +166,9 @@ int pci_self_test(void)
 pci_u32 pci_device_count(void)
 {
     return initialized ? function_count : 0u;
+}
+
+pci_u32 pci_usb_controller_count(void)
+{
+    return initialized ? usb_controller_count : 0u;
 }
