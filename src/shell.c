@@ -90,7 +90,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -116,6 +116,11 @@ static void shell_execute(const char *command)
     } else if (string_equal(command, "pci")) {
         shell_write_dec("Enumerated PCI functions: ", pci_device_count());
         serial_write("BRIGHTOS_SHELL_PCI_OK\n");
+    } else if (string_equal(command, "usb")) {
+        shell_write_dec("USB host controllers detected: ",
+                        pci_usb_controller_count());
+        shell_write("USB device communication is not enabled yet.\n");
+        serial_write("BRIGHTOS_SHELL_USB_OK\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
         u8 read_buffer[512];
