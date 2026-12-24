@@ -2,8 +2,8 @@
  * BrightOS PCI configuration-space enumerator.
  *
  * Uses PCI configuration mechanism #1 (CF8/CFC). This stage only discovers
- * functions and records identifiers. The UHCI layer requests only its
- * already-assigned I/O BAR and enables I/O decoding plus bus mastering.
+ * functions and records identifiers; it deliberately does not probe or
+ * rewrite BARs, enable bus mastering, or touch device registers.
  */
 #include "pci.h"
 #include "serial.h"
