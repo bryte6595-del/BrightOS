@@ -178,7 +178,6 @@ static int initialize_controller(const pci_usb_controller_info_t *pci,
     outw((u16)(base + UHCI_REG_INTERRUPT), 0u);
     outw((u16)(base + UHCI_REG_COMMAND),
          UHCI_CMD_CONFIGURED | UHCI_CMD_MAX_PACKET_64);
-    outb((u16)(base + 0x40u), 1u); /* CONFIGFLAG: route ports to UHCI. */
     io_delay();
 
     outw((u16)(base + UHCI_REG_COMMAND),
