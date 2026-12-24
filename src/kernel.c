@@ -20,6 +20,7 @@
 #include "brx.h"
 #include "graphics.h"
 #include "pci.h"
+#include "usb_uhci.h"
 #include "desktop.h"
 
 typedef unsigned int u32;
@@ -134,6 +135,12 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         halt_forever();
     }
     serial_write("BRIGHTOS_PCI_OK\n");
+
+    if (usb_uhci_init()) {
+        serial_write("BRIGHTOS_USB_UHCI_OK\n");
+    } else {
+        serial_write("BRIGHTOS_USB_UHCI_UNAVAILABLE\n");
+    }
 
     if (ata_init()) {
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());

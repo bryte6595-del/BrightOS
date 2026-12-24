@@ -2,8 +2,8 @@
  * BrightOS PCI configuration-space enumerator.
  *
  * Uses PCI configuration mechanism #1 (CF8/CFC). This stage only discovers
- * functions and records identifiers; it deliberately does not probe or
- * rewrite BARs, enable bus mastering, or touch device registers.
+ * functions and records identifiers. The UHCI layer requests only its
+ * already-assigned I/O BAR and enables I/O decoding plus bus mastering.
  */
 #include "pci.h"
 #include "serial.h"
@@ -171,4 +171,50 @@ pci_u32 pci_device_count(void)
 pci_u32 pci_usb_controller_count(void)
 {
     return initialized ? usb_controller_count : 0u;
+}
+
+int pci_usb_controller_get(pci_u32 index, pci_usb_controller_info_t *info)
+{
+    u32 found = 0u;
+    u32 item;
+
+    if (!initialized || info == (pci_usb_controller_info_t *)0) {
+        return 0;
+    }
+    for (item = 0u; item < function_count; ++item) {
+        const struct pci_function *entry = &functions[item];
+        if (entry->class_code == 0x0Cu && entry->subclass == 0x03u) {
+            if (found == index) {
+                info->vendor_id = entry->vendor_id;
+                info->device_id = entry->device_id;
+                info->bus = entry->bus;
+                info->device = entry->device;
+                info->function = entry->function;
+                info->programming_interface = entry->programming_interface;
+                info->bar4 = pci_read32(entry->bus, entry->device,
+                                         entry->function, 0x20u);
+                return 1;
+            }
+            ++found;
+        }
+    }
+    return 0;
+}
+
+pci_u32 pci_config_read32(pci_u8 bus, pci_u8 device,
+                          pci_u8 function, pci_u8 offset)
+{
+    return pci_read32(bus, device, function, offset);
+}
+
+void pci_config_write32(pci_u8 bus, pci_u8 device,
+                        pci_u8 function, pci_u8 offset, pci_u32 value)
+{
+    u32 address = 0x80000000u |
+                  ((u32)bus << 16) |
+                  ((u32)device << 11) |
+                  ((u32)function << 8) |
+                  ((u32)offset & 0xFCu);
+    pci_out32(PCI_CONFIG_ADDRESS, address);
+    pci_out32(PCI_CONFIG_DATA, value);
 }
