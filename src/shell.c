@@ -11,6 +11,7 @@
 #include "tasking.h"
 #include "brx.h"
 #include "pci.h"
+#include "usb_uhci.h"
 #include "process.h"
 
 typedef unsigned int u32;
@@ -119,7 +120,13 @@ static void shell_execute(const char *command)
     } else if (string_equal(command, "usb")) {
         shell_write_dec("USB host controllers detected: ",
                         pci_usb_controller_count());
-        shell_write("USB device communication is not enabled yet.\n");
+        shell_write_dec("Initialized UHCI controllers: ",
+                        usb_uhci_controller_count());
+        shell_write_dec("Connected UHCI ports: ",
+                        usb_uhci_connected_port_count());
+        shell_write(usb_uhci_is_running() ?
+                    "UHCI schedule is running; device transfers are not implemented yet.\n" :
+                    "No supported UHCI controller is running.\n");
         serial_write("BRIGHTOS_SHELL_USB_OK\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
