@@ -53,11 +53,14 @@ temporary mapping or a later dedicated physical-memory window.
 
 ## ABI and loader policy
 
-The first user-mode milestone should use a small, versioned BrightOS-native
-executable format. The existing BRX interpreter remains kernel-hosted until a
-separate user-mode interpreter or a validated bytecode service ABI exists.
-Do not jump directly from the current in-kernel BRX interpreter to arbitrary
-native binaries.
+The first native user-mode milestone now uses validated static ELF32 images
+and the versioned i386 syscall ABI v1. Public syscall definitions and wrappers
+are in `include/brightos/`. This remains a constrained execution environment:
+there is no dynamic linker, filesystem syscall layer, process-spawn API,
+per-process heap service, or general device API. The existing BRX interpreter
+remains kernel-hosted until a separate user-mode interpreter or validated
+bytecode service ABI exists. Do not treat the current ELF loader as a complete
+or production-hardened application runtime.
 
 No Linux kernel code or other operating-system kernel source is to be imported.
 The implementation remains original BrightOS code. Public architectural

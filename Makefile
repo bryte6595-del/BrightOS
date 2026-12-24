@@ -15,7 +15,7 @@ CFLAGS := -m32 -march=i386 -std=gnu11 -O2 -g \
           -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
           -fno-builtin -fno-asynchronous-unwind-tables \
           -mno-mmx -mno-sse -mno-sse2 \
-          -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
+          -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 
 .PHONY: all tools smoke-tools iso-tools kernel verify iso check run clean
@@ -125,7 +125,10 @@ $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o
 
 kernel: tools $(KERNEL)
 
-verify: $(KERNEL)
+$(BUILD)/abi-smoke.o: tests/abi/abi-smoke.c include/brightos/syscall.h include/brightos/abi.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+verify: $(KERNEL) $(BUILD)/abi-smoke.o
 	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
@@ -147,6 +150,7 @@ iso: tools iso-tools $(ISO)
 check: kernel verify smoke-tools
 	@python3 tools/brpkg.py selftest
 	@python3 tools/brmeta.py selftest
+	@python3 tools/brrepo.py selftest
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 
 run: kernel
