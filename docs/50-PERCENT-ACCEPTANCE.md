@@ -34,10 +34,10 @@ The weights preserve the project scorecard, but do not permit averaging around a
 
 ### Latest verified automated evidence
 
-- [Kernel, headless regression, ISO and graphical desktop workflow #602](https://github.com/bryte6595-del/BrightOS/actions/runs/52001126693): **passed**. This includes FAT16 multi-cluster write/read, FAT32 mount/list/read, root-file creation, 8 KiB multi-cluster FAT32 create/replace/readback, gateway ARP resolution, UDP DNS A-record lookup for `example.com`, storage, scheduler, shell, application, network, ISO packaging and graphical file-viewer QEMU checks.
-- [Bootable USB image workflow #157](https://github.com/bryte6595-del/BrightOS/actions/runs/52000354305): **passed**, including the Legacy BIOS QEMU boot check. The ISO artifact is attached to that run.
+- [Kernel, headless regression, ISO and graphical desktop workflow #608](https://github.com/bryte6595-del/BrightOS/actions/runs/52001705314): **passed**. This includes FAT16 multi-cluster write/read, FAT32 mount/list, VFAT long-filename lookup/read, 8 KiB multi-cluster FAT32 create/replace/readback, gateway ARP resolution, UDP DNS A-record lookup for `example.com`, storage, scheduler, shell, application, network, ISO packaging and graphical file-viewer QEMU checks.
+- [Bootable USB image workflow #160](https://github.com/bryte6595-del/BrightOS/actions/runs/52001646334): **passed**, including the Legacy BIOS QEMU boot check. The ISO artifact is attached to that run.
 
-These results verify the automated paths exercised by those workflows only. They do not demonstrate USB device I/O, Wi-Fi, general UDP/TCP socket support, DHCP renewal, a general ARP cache, FAT32 nested-directory writes, UEFI boot, broad physical-hardware compatibility, a complete browser, a full code editor, or the other release requirements below.
+These results verify the automated paths exercised by those workflows only. They do not demonstrate USB device I/O, Wi-Fi, general UDP/TCP socket support, DHCP renewal, a general ARP cache, FAT32 long-filename creation, nested directories, UEFI boot, broad physical-hardware compatibility, a complete browser, a full code editor, or the other release requirements below.
 
 The README's feature and limitation sections, source code, test scripts and CI runs are the evidence base. Any feature described as incomplete, placeholder, unsupported or untested prevents its category from receiving full credit.
 
