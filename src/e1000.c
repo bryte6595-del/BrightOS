@@ -134,6 +134,8 @@ int e1000_init(void)
         return 0;
     }
 
+    write_reg(REG_CTRL, read_reg(REG_CTRL) | (1u << 6));
+
     dma_clear(&rx_ring_dma);
     dma_clear(&tx_ring_dma);
     dma_clear(&rx_buffers_dma);
