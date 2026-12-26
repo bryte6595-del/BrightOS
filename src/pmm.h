@@ -16,6 +16,9 @@ pmm_u32 pmm_last_error(void);
 pmm_u32 pmm_total_frames(void);
 pmm_u32 pmm_free_frames(void);
 pmm_u32 pmm_alloc_frame(void);
+pmm_u32 pmm_alloc_contiguous(pmm_u32 frame_count,
+                             pmm_u32 alignment_frames,
+                             pmm_u32 max_frame_exclusive);
 int pmm_frame_is_allocated(pmm_u32 physical_address);
 int pmm_free_frame(pmm_u32 physical_address);
 int pmm_self_test(void);
