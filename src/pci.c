@@ -32,7 +32,7 @@ static u32 pci_in32(u16 port)
     return value;
 }
 
-static u32 pci_read32(u8 bus, u8 device, u8 function, u8 offset)
+static void pci_write16(u8 bus, u8 device, u8 function, u8 offset, u16 value)\n{\n    u32 address = 0x80000000u | ((u32)bus << 16) |\n                  ((u32)device << 11) | ((u32)function << 8) |\n                  ((u32)offset & 0xFCu);\n    pci_out32(PCI_CONFIG_ADDRESS, address);\n    __asm__ volatile (\"outw %0, %1\" : : \"a\"(value),\"Nd\"((u16)(PCI_CONFIG_DATA + (offset & 2u))));\n}\n\nstatic u32 pci_read32(u8 bus, u8 device, u8 function, u8 offset)
 {
     u32 address = 0x80000000u |
                   ((u32)bus << 16) |
@@ -181,4 +181,64 @@ pci_u32 pci_network_controller_count(void)
 pci_u32 pci_rtl8139_count(void)
 {
     return initialized ? rtl8139_count : 0u;
+}
+
+int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
+                    pci_device_t *result)
+{
+    u32 bus;
+    u32 dev;
+    u32 function;
+    u32 matches = 0u;
+
+    if (!initialized || result == (pci_device_t *)0 ||
+        vendor > 0xFFFFu || device_id > 0xFFFFu) return 0;
+
+    for (bus = 0u; bus < 256u; ++bus) {
+        for (dev = 0u; dev < 32u; ++dev) {
+            for (function = 0u; function < 8u; ++function) {
+                u32 id = pci_read32((u8)bus, (u8)dev, (u8)function, 0u);
+                if ((id & 0xFFFFu) == 0xFFFFu) continue;
+                if ((id & 0xFFFFu) == vendor &&
+                    (id >> 16) == device_id) {
+                    if (matches == index) {
+                        result->bus = bus;
+                        result->device = dev;
+                        result->function = function;
+                        result->vendor_id = vendor;
+                        result->device_id = device_id;
+                        result->bar0 = pci_read32((u8)bus, (u8)dev,
+                                                  (u8)function, 0x10u);
+                        result->irq_line = pci_read32((u8)bus, (u8)dev,
+                                                      (u8)function, 0x3Cu) & 0xFFu;
+                        return 1;
+                    }
+                    ++matches;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+int pci_enable_device(const pci_device_t *device, int io, int memory,
+                      int bus_master)
+{
+    u16 command;
+    u8 bus;
+    u8 dev;
+    u8 function;
+
+    if (device == (const pci_device_t *)0 ||
+        device->bus > 255u || device->device > 31u ||
+        device->function > 7u) return 0;
+    bus = (u8)device->bus;
+    dev = (u8)device->device;
+    function = (u8)device->function;
+    command = pci_read16(bus, dev, function, 0x04u);
+    if (io) command |= 0x0001u;
+    if (memory) command |= 0x0002u;
+    if (bus_master) command |= 0x0004u;
+    pci_write16(bus, dev, function, 0x04u, command);
+    return (pci_read16(bus, dev, function, 0x04u) & command) == command;
 }
