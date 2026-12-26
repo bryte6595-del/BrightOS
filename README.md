@@ -20,7 +20,7 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 
 - 32-bit RGB linear-framebuffer graphics at supported resolutions, with a VGA/text fallback.
 - BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
-- PS/2 keyboard and mouse input.
+- PS/2 keyboard and mouse input.\n- Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
 - File Manager window with FAT16 root-directory listing and a basic text-file viewer.
 - Terminal and Settings windows are currently informational launch surfaces, not complete applications. Pressing Q returns to the full text shell.
 - Pointer-only movement now uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
@@ -34,7 +34,7 @@ Desktop keyboard shortcuts:
 - `X`: close the active window.
 - `Q`: leave the graphical desktop and enter the text shell.
 
-### Storage and shell
+### Network foundation\n\n- PCI network-class device discovery, including RTL8139 candidate identification.\n- Ethernet II, ARP and IPv4 frame-structure and IPv4-header-checksum validation with boot-time self-tests.\n- Network protocol code is separated from NIC hardware drivers. No packet-capable NIC driver, DHCP, DNS, TCP/UDP sockets, Wi-Fi or internet access is claimed yet.\n\n### Storage and shell
 
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions, using the first LBA-capable disk found; bounded polling, LBA28 sector reads and writes, and flush support.
 - Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
@@ -57,7 +57,7 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
-- No network stack, Wi-Fi, web browser, or internet access.
+- Network support is currently a protocol-validation foundation only. PCI Ethernet controllers can be identified, but no NIC packet driver, DHCP, DNS, TCP/UDP socket API, Wi-Fi, browser, or internet access is implemented.
 - USB support currently discovers PCI USB host controllers only. There is no USB device, keyboard, mouse, or mass-storage driver yet.
 - Storage currently supports legacy IDE ATA devices through the first detected LBA-capable drive and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
 - The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
