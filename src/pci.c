@@ -16,6 +16,8 @@ typedef unsigned int u32;
 #define PCI_CONFIG_DATA 0xCFCu
 static u32 function_count;
 static u32 usb_controller_count;
+static u32 network_controller_count;
+static u32 rtl8139_count;
 static int initialized;
 
 static void pci_out32(u16 port, u32 value)
@@ -66,6 +68,15 @@ static void pci_record(u8 bus, u8 device, u8 function)
     programming_interface = (u8)(class_register >> 8);
     ++function_count;
 
+    if (class_code == 0x02u) {
+        ++network_controller_count;
+        if ((id & 0xFFFFu) == 0x10ECu && (id >> 16) == 0x8139u) {
+            ++rtl8139_count;
+            serial_write("BRIGHTOS_PCI_RTL8139_CANDIDATE\n");
+        }
+        serial_write("BRIGHTOS_PCI_NETWORK_CLASS_DEVICE\n");
+    }
+
     if (class_code == 0x0Cu && subclass == 0x03u) {
         ++usb_controller_count;
         serial_write("BRIGHTOS_USB_CONTROLLER_DETECTED ");
@@ -99,6 +110,8 @@ int pci_init(void)
 
     function_count = 0u;
     usb_controller_count = 0u;
+    network_controller_count = 0u;
+    rtl8139_count = 0u;
     initialized = 0;
 
     for (bus = 0u; bus < 256u; ++bus) {
@@ -151,3 +164,4 @@ pci_u32 pci_usb_controller_count(void)
 {
     return initialized ? usb_controller_count : 0u;
 }
+\npci_u32 pci_network_controller_count(void)\n{\n    return initialized ? network_controller_count : 0u;\n}\n\npci_u32 pci_rtl8139_count(void)\n{\n    return initialized ? rtl8139_count : 0u;\n}\n
