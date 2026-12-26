@@ -37,7 +37,7 @@ ARP cache-based outbound resolution, DHCP lease renewal, general UDP/TCP sockets
 
 ## FAT32 filesystem
 
-A read-only FAT32 implementation mounts superfloppy or primary-MBR FAT32 volumes through the shared block-device interface. It validates volume geometry and cluster-count bounds, traverses the FAT32 root-directory cluster chain, lists 8.3 entries and reads regular files. FAT32 writes, long-filename display, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented. A QEMU regression script formats a FAT32 test disk, copies a test file onto it, and exercises mount/list/read through the shell. The regression test must pass in CI before this path is treated as verified.
+FAT32 mounts superfloppy or primary-MBR FAT32 volumes through the shared block-device interface. It validates volume geometry and cluster-count bounds, traverses the FAT32 root-directory cluster chain, lists 8.3 entries, reads regular files, and creates/replaces root files with bounded cluster allocation. File data is written before FAT links and the directory entry are published; FAT copies are updated, and replaced chains are reclaimed after commit. Writes are limited to 128 clusters per file. Long-filename display, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented. The QEMU regression formats a FAT32 test disk, copies a seed file, and exercises mount/list/write/read through the shell.
 
 ## Compatibility priorities
 
