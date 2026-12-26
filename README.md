@@ -43,9 +43,9 @@ Desktop keyboard shortcuts:
 ### Network foundation
 
 - PCI network-class discovery and polling-mode RTL8139 10/100 Ethernet and Intel 82540EM/e1000 drivers, including DMA receive/transmit paths.
-- Ethernet II, ARP and IPv4 frame validation, IPv4 header checksums, DHCP address acquisition, ARP replies for the assigned address and ICMP echo replies.
-- Shell `net` diagnostics and a desktop Network Status window.
-- ARP cache-based outbound resolution, DHCP renewal, DNS resolution, general TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
+- Ethernet II, ARP and IPv4 frame validation, IPv4 header checksums, DHCP address acquisition, replies to ARP requests for the local address, gateway ARP resolution for outbound DNS, ICMP echo replies, and a UDP DNS A-record client.
+- Shell `net` diagnostics, `dns HOST` A-record lookup, and a desktop Network Status window.
+- DNS currently supports bounded IPv4 A-record lookups over UDP through the DHCP-provided DNS server. There is no general UDP/TCP socket API, Wi-Fi support, DHCP renewal, broad ARP cache, or web browser yet.
 
 ### Storage and shell
 
@@ -53,7 +53,7 @@ Desktop keyboard shortcuts:
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
 - FAT32 support for superfloppy and primary MBR FAT32 volumes, including 8.3 root listing, file reads, creation and replacement of root files. Writes are bounded to 128 clusters per file and are covered by a QEMU shell write/read regression. Long filenames, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented.
-- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression).
+- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression), and `dns HOST`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
 ## Build and test
@@ -69,7 +69,7 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
-- Network support has no Wi-Fi, DNS, general TCP/UDP sockets, outbound ARP cache or DHCP renewal. A DHCP lease and local ICMP handling are not general internet connectivity.
+- Network support has no Wi-Fi, general TCP/UDP socket API, DHCP renewal or general ARP cache. UDP is currently used for DNS A-record lookups only. A DHCP lease and local ICMP handling are not general internet connectivity.
 - USB support currently discovers PCI USB host controllers only. USB device communication, HID input and mass storage are not implemented.
 - AHCI is read-only; NVMe, USB storage, FAT32 nested-directory writes, NTFS, long filenames and power-loss recovery are not implemented. FAT32 root-file writes are limited to 128 clusters and do not update FSInfo free-space metadata.
 - The graphical File Manager is limited to root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
