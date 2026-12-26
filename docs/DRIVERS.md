@@ -52,9 +52,11 @@ The network layer validates Ethernet II frames, ARP headers and IPv4 headers,
 including IPv4 header checksums. It polls either supported NIC from desktop and
 shell loops. A minimal DHCP client now sends DISCOVER/REQUEST and accepts OFFER/
 ACK responses, exposing the assigned IPv4 address, subnet, gateway and DNS values
-internally. DHCP lease renewal, ARP address resolution/replies, ICMP, general UDP/
-TCP sockets, DNS resolution, Wi-Fi and user-facing network configuration remain
-future work. A DHCP lease is not yet general internet connectivity.
+internally. BrightOS now answers ARP requests for its leased IPv4 address and
+responds to valid, unfragmented ICMP echo requests addressed to that address.
+ARP cache-based outbound resolution, DHCP lease renewal, general UDP/TCP sockets,
+DNS resolution, Wi-Fi and user-facing network configuration remain future work.
+A DHCP lease plus these local handlers is not yet general internet connectivity.
 
 ## Compatibility priorities
 
