@@ -30,17 +30,19 @@ set +e
     sleep 1
     for key in c a t spc n e w f i l e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
+    for key in f a t 3 2 t e s t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
+    sleep 5
     for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 2
     printf 'quit\n'
-} | timeout 25s qemu-system-i386 -machine pc -m 128M -display none \
+} | timeout 60s qemu-system-i386 -machine pc -m 128M -display none \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio -no-reboot -no-shutdown \
     -kernel "$KERNEL_PATH" >"$MONITOR_LOG" 2>&1
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_SHELL_CAT_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "helloworld" "$LOG_PATH" || {
