@@ -46,6 +46,41 @@ start:
     mov ecx, edx
     int 0x80
 
+    ; Invalid root-list output must be rejected without a page fault.
+    mov eax, 5
+    mov ebx, 0xC1000000
+    mov ecx, 512
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    ; Invalid read destination must be rejected without a page fault.
+    mov eax, 6
+    mov ebx, filename
+    mov ecx, 0xC1000000
+    mov edx, 256
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    ; Invalid write source must be rejected before touching the filesystem.
+    mov eax, 7
+    mov ebx, filename
+    mov ecx, 0xC1000000
+    mov edx, 4
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    ; Invalid filename pointer must also be rejected safely.
+    mov eax, 6
+    mov ebx, 0xC1000000
+    mov ecx, esp
+    mov edx, 64
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
     ; Report success through the same bounded console syscall.
     mov eax, 3
     mov ebx, success_message
