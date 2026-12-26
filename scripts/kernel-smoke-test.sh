@@ -132,8 +132,12 @@ for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK B
     fi
 done
 if ! grep -q "ARP replies sent:" "$LOG_PATH" ||
-   ! grep -q "ICMP echo replies sent:" "$LOG_PATH"; then
-    echo "ERROR: network diagnostics omitted ARP/ICMP activity counters." >&2
+   ! grep -q "ICMP echo replies sent:" "$LOG_PATH" ||
+   ! grep -q "IPv4 address:" "$LOG_PATH" ||
+   ! grep -q "Subnet mask:" "$LOG_PATH" ||
+   ! grep -q "Gateway:" "$LOG_PATH" ||
+   ! grep -q "DNS server:" "$LOG_PATH"; then
+    echo "ERROR: network diagnostics omitted protocol or DHCP configuration fields." >&2
     exit 1
 fi
 
