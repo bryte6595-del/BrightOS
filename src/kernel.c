@@ -189,19 +189,19 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
 
     if (blockdev_is_present()) {
         if (fat16_mount()) {
-            serial_write("FAT16: volume mounted through block-device interface.\\n");
-            serial_write("BRIGHTOS_FAT16_OK\\n");
+            serial_write("FAT16: volume mounted through block-device interface.\n");
+            serial_write("BRIGHTOS_FAT16_OK\n");
         } else {
-            serial_write("FAT16: no supported FAT16 volume found.\\n");
+            serial_write("FAT16: no supported FAT16 volume found.\n");
         }
     }
 
     if (!blockdev_self_test()) {
-        serial_write("BRIGHTOS_BLOCKDEV_SELFTEST_FAILED\\n");
-        serial_write("BRIGHTOS_BOOT_ERROR\\n");
+        serial_write("BRIGHTOS_BLOCKDEV_SELFTEST_FAILED\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\n");
         halt_forever();
     }
-    serial_write("BRIGHTOS_BLOCKDEV_OK\\n");
+    serial_write("BRIGHTOS_BLOCKDEV_OK\n");
 
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
