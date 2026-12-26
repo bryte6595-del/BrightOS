@@ -2,9 +2,11 @@
 
 BrightOS is an original, lightweight 32-bit x86 operating-system project. It boots through GRUB and the Multiboot v1 interface. The project targets a broad range of x86 PCs, not one particular laptop or vendor, and keeps the kernel and first-release feature set deliberately small. Hardware support is capability-driven, with fallbacks where practical.
 
+> **50% milestone rule: BrightOS is considered 50% complete only when every one of the seven acceptance categories scores strictly above 90%.** Scores cannot be averaged across categories. See [the official 50% acceptance standard](docs/50-PERCENT-ACCEPTANCE.md). The milestone is not currently certified.
+
 ## Current working milestone
 
-The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The bootable ISO is packaged with GRUB. The automated workflow builds the kernel, runs the regression suite, creates the ISO, boots the graphical desktop in QEMU, and exercises the file viewer. Legacy BIOS boot is tested in QEMU. Physical hardware boot and a separate UEFI boot test remain release gates.
+The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The bootable ISO is packaged with GRUB. Automated workflows build the kernel, run regression tests, create the ISO and exercise QEMU boot paths. The latest recorded workflow run failed while compiling the FAT32 module due to a compiler warning treated as an error; the ISO workflow failed at the same compilation stage. See GitHub Actions for the current run status. Physical hardware boot and separate UEFI boot tests remain release gates.
 
 ### Kernel and memory
 
@@ -24,7 +26,7 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 - Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
 - File Manager window with FAT16 root-directory listing and a basic text-file viewer.
 - Terminal and Settings windows are currently informational launch surfaces, not complete applications. Pressing Q returns to the full text shell.
-- Pointer-only movement now uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
+- Pointer-only movement uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
 
 Desktop keyboard shortcuts:
 - `F`: open File Manager.
@@ -38,21 +40,21 @@ Desktop keyboard shortcuts:
 
 ### Network foundation
 
-- PCI network-class discovery and a polling-mode RTL8139 10/100 Ethernet driver with PCI I/O BAR setup, bus mastering, DMA receive ring, transmit buffers and frame polling. A polling Intel 82540EM/e1000 driver is also included, using 32-bit MMIO and DMA descriptor rings. A minimal DHCP client can request and display an IPv4 lease.
-- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests. After DHCP configuration, BrightOS answers ARP requests for its own address and responds to valid, unfragmented ICMP echo requests (ping).
-- Shell `net` diagnostics and a desktop Network Status window. DHCP discovery and lease acquisition are implemented; ARP cache-based outbound resolution, lease renewal, DNS resolution, general TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
+- PCI network-class discovery and polling-mode RTL8139 10/100 Ethernet and Intel 82540EM/e1000 drivers, including DMA receive/transmit paths.
+- Ethernet II, ARP and IPv4 frame validation, IPv4 header checksums, DHCP address acquisition, ARP replies for the assigned address and ICMP echo replies.
+- Shell `net` diagnostics and a desktop Network Status window.
+- ARP cache-based outbound resolution, DHCP renewal, DNS resolution, general TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
 
 ### Storage and shell
 
-- Legacy ATA PIO discovery across primary/secondary channels and master/slave positions, using the first LBA-capable disk found; bounded polling, LBA28 sector reads and writes, and flush support.
-- Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
-- Root-file listing, reading, creation and replacement, plus empty root-directory creation and directory listing.
+- Legacy ATA PIO discovery across primary/secondary channels and master/slave positions; bounded polling, LBA28 sector reads/writes and flush support.
+- AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
+- FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
+- FAT32 read-only support for superfloppy and primary MBR FAT32 volumes, 8.3 root listing and file reads. FAT32 writes, long filenames, nested directories and GPT partition discovery are not implemented.
 - A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, and `clear`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
 ## Build and test
-
-The default `make` target builds and verifies the kernel without packaging an ISO.
 
 - `make`: build and verify the kernel.
 - `make check`: run package metadata self-tests and QEMU kernel/storage/scheduler/application regression tests.
@@ -65,19 +67,19 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
-- Network support includes polling RTL8139 and Intel 82540EM/e1000 drivers, DHCP address acquisition, ARP replies for the assigned address, and ICMP echo replies. ARP cache-based outbound resolution, DHCP renewal, DNS, general TCP/UDP sockets, Wi-Fi, and browser support are not implemented.
-- USB support currently discovers PCI USB host controllers only. USB device communication, HID input, and mass storage are not implemented.
-- Storage currently supports legacy IDE ATA PIO with FAT16 and AHCI SATA read-only sector I/O. FAT16 now uses a shared block-device interface that selects writable ATA or read-only AHCI. AHCI writes, NVMe, USB storage, FAT32, NTFS, long filenames, nested file creation, and power-loss recovery are not implemented.
-- The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
-- The process runtime is intentionally small: no dynamic linking, TLS, process arguments, or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
+- Network support has no Wi-Fi, DNS, general TCP/UDP sockets, outbound ARP cache or DHCP renewal. A DHCP lease and local ICMP handling are not general internet connectivity.
+- USB support currently discovers PCI USB host controllers only. USB device communication, HID input and mass storage are not implemented.
+- AHCI is read-only; NVMe, USB storage, FAT32 writes, NTFS, long filenames, nested file creation and power-loss recovery are not implemented.
+- The graphical File Manager is limited to root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
+- The process runtime is intentionally small: no dynamic linking, TLS, process arguments or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
 - The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
-- Legacy BIOS boot, the headless kernel regression suite, and the graphical desktop/file-viewer path have been exercised in QEMU. UEFI boot and physical-machine compatibility across vendors and generations still need separate tests.
+- Legacy BIOS boot and selected QEMU paths have been exercised. UEFI boot and physical-machine compatibility across vendors and generations still need separate tests.
 
 Passing QEMU tests is useful evidence, not proof that every physical machine will boot. Hardware compatibility must be recorded separately from emulator results.
 
 ## Hardware compatibility
 
-BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite now includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) for the supported baseline and current limitations. See [the device-driver architecture](docs/DRIVERS.md) for current driver coverage and the next hardware milestones.
+BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) and [the device-driver architecture](docs/DRIVERS.md).
 
 ## Project principles
 
