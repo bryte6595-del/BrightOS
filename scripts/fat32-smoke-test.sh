@@ -26,7 +26,11 @@ set +e
     sleep 6
     for key in l s ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
     sleep 1
-    for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
+    for key in w r i t e spc n e w f i l e spc h e l l o w o r l d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
+    for key in c a t spc n e w f i l e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
+    for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 2
     printf 'quit\n'
 } | timeout 25s qemu-system-i386 -machine pc -m 128M -display none \
@@ -36,13 +40,16 @@ set +e
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_SHELL_CAT_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
+grep -q "helloworld" "$LOG_PATH" || {
+    echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
+}
 grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
     echo "ERROR: FAT32 file contents were not read correctly." >&2; exit 1;
 }
 if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
     echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
 fi
-echo "QEMU FAT32 mount, root listing and file-read test passed."
+echo "QEMU FAT32 mount, root listing, file write and file-read test passed."
