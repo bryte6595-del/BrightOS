@@ -53,6 +53,13 @@ struct multiboot_info {
     u8 framebuffer_color_info[6];
 } __attribute__((packed));
 
+struct multiboot_module {
+    u32 start;
+    u32 end;
+    u32 string;
+    u32 reserved;
+} __attribute__((packed));
+
 struct multiboot_mmap_entry {
     u32 size;
     u32 base_low;
@@ -118,6 +125,66 @@ static void reserve_range(u32 start_address, u32 end_address)
                 --free_frames;
             }
         }
+    }
+}
+
+
+/* Reserve bootloader-owned physical data before it can be reused as RAM. */
+static void reserve_pointer_range(u32 address, u32 length)
+{
+    if (address == 0u || length == 0u ||
+        address > 0xFFFFFFFFu - length) {
+        return;
+    }
+    reserve_range(address, address + length);
+}
+
+static void reserve_boot_string(u32 address)
+{
+    u32 length;
+    const u8 *string;
+
+    if (address == 0u) {
+        return;
+    }
+
+    string = (const u8 *)address;
+    for (length = 0u; length < 4096u; ++length) {
+        if (string[length] == 0u) {
+            reserve_pointer_range(address, length + 1u);
+            return;
+        }
+        if (address > 0xFFFFFFFFu - length - 1u) {
+            return;
+        }
+    }
+
+    /* A malformed or unterminated boot string must not cause a huge reserve. */
+    reserve_pointer_range(address, 4096u);
+}
+
+static void reserve_multiboot_modules(const struct multiboot_info *info)
+{
+    const struct multiboot_module *modules;
+    u32 index;
+
+    if (info->mods_count == 0u || info->mods_addr == 0u ||
+        info->mods_count > 1024u ||
+        info->mods_count > 0xFFFFFFFFu /
+                           (u32)sizeof(struct multiboot_module)) {
+        return;
+    }
+
+    reserve_pointer_range(info->mods_addr,
+        info->mods_count * (u32)sizeof(struct multiboot_module));
+    modules = (const struct multiboot_module *)info->mods_addr;
+
+    for (index = 0u; index < info->mods_count; ++index) {
+        if (modules[index].end >= modules[index].start) {
+            reserve_pointer_range(modules[index].start,
+                modules[index].end - modules[index].start);
+        }
+        reserve_boot_string(modules[index].string);
     }
 }
 
@@ -238,9 +305,16 @@ pmm_u32 pmm_init(pmm_u32 multiboot_info_address)
     /* Reserve low memory, the kernel image, and bootloader-owned data. */
     reserve_range(0u, 0x00100000u);
     reserve_range((u32)&__kernel_start, (u32)&__kernel_end);
-    reserve_range(multiboot_info_address,
-                  multiboot_info_address + (u32)sizeof(struct multiboot_info));
-    reserve_range(info->mmap_addr, info->mmap_addr + info->mmap_length);
+    reserve_pointer_range(multiboot_info_address,
+                          (u32)sizeof(struct multiboot_info));
+    reserve_pointer_range(info->mmap_addr, info->mmap_length);
+    reserve_boot_string(info->cmdline);
+    reserve_boot_string(info->boot_loader_name);
+    reserve_multiboot_modules(info);
+    reserve_pointer_range(info->drives_addr, info->drives_length);
+    reserve_pointer_range(info->vbe_control_info, 512u);
+    reserve_pointer_range(info->vbe_mode_info, 256u);
+    reserve_pointer_range(info->apm_table, 20u);
     reserve_range(0x000A0000u, 0x00100000u);
 
     /* Keep a Multiboot-provided linear framebuffer out of the frame pool. */
