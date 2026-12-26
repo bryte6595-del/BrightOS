@@ -462,6 +462,7 @@ void desktop_run(void)
 
     for (;;) {
         int key = keyboard_getchar();
+        net_poll();
         ui_changed = 0;
         pointer_moved = 0;
         if (key == 'q' || key == 'Q') { graphics_cursor_hide(); return; }
