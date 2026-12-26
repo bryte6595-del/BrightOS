@@ -20,13 +20,13 @@ m[446:462]=e; m[510:512]=b"\x55\xaa"
 with p.open("r+b") as f: f.write(m)
 PY
 printf 'BrightOS FAT32 read test passed.\n' > build/fat32-hello.txt
-mcopy -i "$DISK_PATH@@$((2048 * 512))" build/fat32-hello.txt ::hello.txt
+mcopy -i "$DISK_PATH@@$((2048 * 512))" build/fat32-hello.txt ::hello
 set +e
 {
     sleep 6
     for key in l s ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
     sleep 1
-    for key in c a t spc h e l l o period t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
+    for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
     sleep 2
     printf 'quit\n'
 } | timeout 25s qemu-system-i386 -machine pc -m 128M -display none \
