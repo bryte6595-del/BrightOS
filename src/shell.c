@@ -133,6 +133,16 @@ static void shell_execute(const char *command)
         shell_write(net_hardware_status());
         shell_write("\n");
         shell_write(net_stack_status());
+        shell_write("IPv4 address: ");
+        shell_write(net_ipv4_address());
+        shell_write("\nSubnet mask: ");
+        shell_write(net_subnet_mask());
+        shell_write("\nGateway: ");
+        shell_write(net_gateway_address());
+        shell_write("\nDNS server: ");
+        shell_write(net_dns_address());
+        shell_write("\n");
+
         shell_write_dec("Valid Ethernet frames received: ", net_received_frames());
         shell_write_dec("ARP replies sent: ", net_arp_replies());
         shell_write_dec("ICMP echo replies sent: ", net_icmp_echo_replies());
