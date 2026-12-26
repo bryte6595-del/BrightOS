@@ -328,21 +328,24 @@ int pci_get_bar(const pci_device_t *device, pci_u32 index,
     pci_write16(bus, dev, function, 0x04u, command);
 
     if (is_io) {
+        u32 address_mask = mask_low & ~3u;
         base = (pci_u64)(original_low & ~3u);
-        mask = (pci_u64)(mask_low & ~3u);
+        mask = (pci_u64)address_mask;
+        size = (pci_u64)((~address_mask) + 1u);
     } else if (is_64) {
         base = ((pci_u64)original_high << 32) |
                (pci_u64)(original_low & ~15u);
         mask = ((pci_u64)mask_high << 32) |
                (pci_u64)(mask_low & ~15u);
+        size = (~mask) + 1u;
     } else {
+        u32 address_mask = mask_low & ~15u;
         base = (pci_u64)(original_low & ~15u);
-        mask = (pci_u64)(mask_low & ~15u);
+        mask = (pci_u64)address_mask;
+        size = (pci_u64)((~address_mask) + 1u);
     }
 
-    if (mask == 0u) return 0;
-    size = (~mask) + 1u;
-    if (size == 0u) return 0;
+    if (mask == 0u || size == 0u) return 0;
 
     result->base = base;
     result->size = size;
