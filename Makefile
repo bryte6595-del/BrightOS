@@ -12,7 +12,7 @@ ISO_ROOT := $(BUILD)/iso
 KERNEL := $(BUILD)/brightos.elf
 ISO := $(BUILD)/brightos.iso
 
-CFLAGS := -m32 -march=i386 -std=gnu11 -O2 -g \
+CFLAGS := -m32 -march=i486 -std=gnu11 -O2 -g \
           -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
           -fno-builtin -fno-asynchronous-unwind-tables \
           -mno-mmx -mno-sse -mno-sse2 \
