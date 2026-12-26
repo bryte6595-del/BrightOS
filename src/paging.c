@@ -407,6 +407,28 @@ int paging_query(u32 virtual_address, u32 *physical_address, u32 *flags)
     return 1;
 }
 
+int paging_map_mmio(u32 physical_address, u32 size)
+{
+    u32 start;
+    u32 end;
+    u32 address;
+
+    if (!paging_is_enabled() || size == 0u ||
+        physical_address < 0x10000000u ||
+        size > 0xFFFFFFFFu - physical_address) return 0;
+
+    start = physical_address & PAGE_MASK;
+    end = (physical_address + size + PAGE_SIZE - 1u) & PAGE_MASK;
+    if (end <= start) return 0;
+
+    for (address = start; address < end; address += PAGE_SIZE) {
+        u32 *entry = page_entry(address);
+        *entry = address | PAGE_PRESENT | PAGE_WRITABLE | 0x008u | 0x010u;
+        invalidate_page(address);
+    }
+    return 1;
+}
+
 int paging_map_page(u32 virtual_address, u32 physical_address, u32 flags)
 {
     u32 directory_index;
