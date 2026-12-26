@@ -4,7 +4,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 
 ## Baseline and design rules
 
-- Keep the kernel's baseline at 32-bit x86 / Intel 80386-compatible instructions until a separately planned architecture transition is justified.
+- Keep the kernel's baseline at 32-bit x86 / Intel 80486-compatible instructions until a separately planned architecture transition is justified.
 - Keep the boot protocol standards-based (GRUB Multiboot v1) and retain a Legacy BIOS boot path.
 - Treat optional hardware discovery as optional. Missing PCI discovery, ATA storage, a framebuffer, or a PS/2 mouse must not be confused with a fatal CPU or memory initialization failure.
 - Prefer capability detection over assumptions about a particular vendor, model, display resolution, or peripheral.
@@ -23,7 +23,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 | Keyboard | PS/2 keyboard | USB HID not implemented |
 | Pointer | PS/2 mouse | USB HID not implemented |
 | PCI | Mechanism #1 enumeration | PCI is optional; non-PCI boot is tested separately |
-| Storage | Primary-master ATA PIO, FAT16 | No AHCI, NVMe, USB mass storage, FAT32 or NTFS |
+| Storage | Legacy ATA PIO across primary/secondary master/slave positions, FAT16 | No AHCI, NVMe, USB mass storage, FAT32 or NTFS |
 | Network | Not implemented | No Ethernet, Wi-Fi or TCP/IP yet |
 
 ## Test strategy
