@@ -129,6 +129,7 @@ static void shell_execute(const char *command)
     } else if (string_equal(command, "net")) {
         shell_write_dec("PCI network controllers: ", net_controller_count());
         shell_write_dec("RTL8139 candidates: ", net_rtl8139_count());
+        shell_write_dec("Intel e1000 candidates: ", net_e1000_count());
         shell_write(net_hardware_status());
         shell_write("\n");
         shell_write(net_stack_status());
