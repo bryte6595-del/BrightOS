@@ -71,6 +71,26 @@ pathlib.Path("build/hello.elf").write_bytes(payload)
 PY
 mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/hello.elf ::helloelf
 
+# Assemble and stage a real Ring 3 filesystem syscall regression program.
+nasm -f bin tests/abi/fs-smoke.asm -o build/fs-smoke.bin
+python3 - <<'PY'
+import pathlib
+import struct
+
+code = pathlib.Path("build/fs-smoke.bin").read_bytes()
+entry = 0xC0000054
+payload = bytearray(84 + len(code))
+payload[:16] = bytes.fromhex("7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00")
+struct.pack_into("<HHIIIIIHHHHHH", payload, 16,
+                 2, 3, 1, entry, 52, 0, 0,
+                 52, 32, 1, 0, 0, 0)
+struct.pack_into("<IIIIIIII", payload, 52,
+                 1, 0, 0xC0000000, 0, len(payload), len(payload), 5, 4096)
+payload[84:] = code
+pathlib.Path("build/fs-smoke.elf").write_bytes(payload)
+PY
+mcopy -i "$DISK_PATH@@$IMAGE_OFFSET" build/fs-smoke.elf ::fssmoke
+
 send_text() {
     local text="$1"
     local index
@@ -112,6 +132,7 @@ set +e
     send_text "ls docs"
     send_text "run hello"
     send_text "exec helloelf"
+    send_text "exec fssmoke"
     send_text "uptime"
     printf 'quit\n'
 } | timeout 75s qemu-system-i386 \
@@ -140,6 +161,12 @@ if ! grep -q "ARP replies sent:" "$LOG_PATH" ||
    ! grep -q "Gateway:" "$LOG_PATH" ||
    ! grep -q "DNS server:" "$LOG_PATH"; then
     echo "ERROR: network diagnostics omitted protocol or DHCP configuration fields." >&2
+    exit 1
+fi
+
+if ! grep -q "BRIGHTOS_RING3_FS_SYSCALLS_OK" "$LOG_PATH" ||
+   ! grep -q "BrightOS Ring 3 filesystem syscalls OK" "$LOG_PATH"; then
+    echo "ERROR: Ring 3 FAT16 list/write/read and invalid-pointer tests failed." >&2
     exit 1
 fi
 
