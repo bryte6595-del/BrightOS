@@ -46,6 +46,32 @@ start:
     mov ecx, edx
     int 0x80
 
+    ; A root listing that cannot fit must fail without partial output.
+    mov eax, 5
+    mov ebx, esp
+    mov ecx, 1
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    ; A file-read capacity smaller than the file must fail.
+    mov eax, 6
+    mov ebx, filename
+    lea ecx, [esp + 256]
+    mov edx, 1
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    ; Transfers larger than the 4 KiB ABI limit must be rejected.
+    mov eax, 7
+    mov ebx, filename
+    mov ecx, file_payload
+    mov edx, 4097
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
     ; Invalid root-list output must be rejected without a page fault.
     mov eax, 5
     mov ebx, 0xC1000000
