@@ -14,7 +14,8 @@ enum {
     APP_NONE = 0,
     APP_FILES = 1,
     APP_TERMINAL = 2,
-    APP_SETTINGS = 3
+    APP_SETTINGS = 3,
+    APP_NETWORK = 4
 };
 
 static u32 screen_w;
@@ -323,7 +324,8 @@ static void draw_window(void)
                   rgb(145u, 55u, 65u));
     text(x + 12u, y + 10u,
          active_app == APP_FILES ? "FILE MANAGER" :
-         active_app == APP_TERMINAL ? "TERMINAL" :\n         active_app == APP_NETWORK ? "NETWORK STATUS" : "SYSTEM SETTINGS",
+         active_app == APP_TERMINAL ? "TERMINAL" :
+         active_app == APP_NETWORK ? "NETWORK STATUS" : "SYSTEM SETTINGS",
          white, title);
     text(x + window_w - 23u, y + 11u, "X",
          white, rgb(145u, 55u, 65u));
@@ -348,7 +350,7 @@ static void draw_window(void)
              white, body);
         text(x + 18u, y + 155u, "TASKS  PCI  UPTIME  CLEAR",
              white, body);
-    } else {
+    } else if (active_app == APP_SETTINGS) {
         text(x + 18u, y + 54u, "BRIGHTOS SYSTEM",
              rgb(111u, 185u, 255u), body);
         text(x + 18u, y + 82u, "ARCHITECTURE: 32-BIT X86",
@@ -370,6 +372,19 @@ static void draw_window(void)
         text(x + 18u, y + 252u, "NETWORK:", rgb(111u, 185u, 255u), body);
         text(x + 18u, y + 272u, net_hardware_status(), white, body);
         text(x + 18u, y + 298u, net_stack_status(),
+             rgb(183u, 199u, 220u), body);
+    } else {
+        text(x + 18u, y + 54u, "NETWORK HARDWARE",
+             rgb(111u, 185u, 255u), body);
+        text(x + 18u, y + 84u, net_hardware_status(), white, body);
+        text(x + 18u, y + 116u, "PROTOCOL SUPPORT",
+             rgb(111u, 185u, 255u), body);
+        text(x + 18u, y + 146u, net_stack_status(), white, body);
+        text(x + 18u, y + 190u, "RTL8139 10/100 ETHERNET",
+             white, body);
+        text(x + 18u, y + 222u, "POLLING MODE, NO IRQ DEPENDENCY",
+             white, body);
+        text(x + 18u, y + 266u, "DHCP DNS TCP WIFI NOT READY",
              rgb(183u, 199u, 220u), body);
     }
 }
