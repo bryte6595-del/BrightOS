@@ -117,6 +117,7 @@ static void shell_execute(const char *command)
     } else if (string_equal(command, "pci")) {
         if (pci_is_available()) {
             shell_write_dec("Enumerated PCI functions: ", pci_device_count());
+            shell_write_dec("AHCI controllers detected: ", pci_ahci_controller_count());
         } else {
             shell_write("PCI discovery is unavailable; continuing without PCI.\n");
         }
