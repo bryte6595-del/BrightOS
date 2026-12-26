@@ -7,6 +7,7 @@
 #include "pci.h"
 #include "serial.h"
 #include "rtl8139.h"
+#include "e1000.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -14,11 +15,14 @@ typedef unsigned int u32;
 
 static u32 controller_count;
 static u32 rtl8139_count;
+static u32 e1000_count;
 static u32 received_frames;
 static u32 rejected_frames;
 static int initialized;
 static int protocol_test_passed;
 static int rtl8139_active;
+static int e1000_active;
+static int active_driver;
 static u8 receive_buffer[1600];
 
 static u16 read_be16(const u8 *p)
@@ -105,6 +109,7 @@ int net_init(void)
 {
     controller_count = pci_network_controller_count();
     rtl8139_count = pci_rtl8139_count();
+    e1000_count = pci_e1000_count();
     initialized = 1;
     protocol_test_passed = net_self_test();
     rtl8139_active = 0;
@@ -115,6 +120,7 @@ int net_init(void)
 
     serial_write_dec("NET_PCI_CONTROLLERS=", controller_count);
     serial_write_dec("NET_RTL8139_CANDIDATES=", rtl8139_count);
+    serial_write_dec("NET_E1000_CANDIDATES=", e1000_count);
     if (!protocol_test_passed) {
         serial_write("BRIGHTOS_NET_PROTOCOL_SELFTEST_FAILED\n");
         return 0;
@@ -144,6 +150,7 @@ const char *net_hardware_status(void)
 {
     if (!initialized) return "NOT INITIALIZED";
     if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";
+    if (e1000_active) return "INTEL E1000 ETHERNET ACTIVE";
     if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
     if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
     return "NIC FOUND, DRIVER PENDING";
@@ -158,7 +165,9 @@ const char *net_stack_status(void)
 
 int net_send_frame(const unsigned char *frame, unsigned int length)
 {
-    return rtl8139_active && rtl8139_send(frame, length);
+    if (rtl8139_active) return rtl8139_send(frame, length);
+    if (e1000_active) return e1000_send(frame, length);
+    return 0;
 }
 
 void net_poll(void)
@@ -166,7 +175,7 @@ void net_poll(void)
     u32 length;
     int result;
 
-    if (!rtl8139_active) return;
+    if (!active_driver) return;
     do {
         length = 0u;
         result = rtl8139_receive(receive_buffer, sizeof(receive_buffer),
@@ -179,7 +188,14 @@ void net_poll(void)
             }
         }
     } while (result > 0);
-    if (!rtl8139_is_ready()) rtl8139_active = 0;
+    if (active_driver == 1 && !rtl8139_is_ready()) {
+        rtl8139_active = 0;
+        active_driver = 0;
+    }
+    if (active_driver == 2 && !e1000_is_ready()) {
+        e1000_active = 0;
+        active_driver = 0;
+    }
 }
 
 unsigned int net_received_frames(void)
