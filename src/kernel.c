@@ -21,6 +21,7 @@
 #include "graphics.h"
 #include "pci.h"
 #include "desktop.h"
+#include "net.h"
 
 typedef unsigned int u32;
 
@@ -140,6 +141,12 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         }
     } else {
         serial_write("BRIGHTOS_PCI_UNAVAILABLE_CONTINUING\n");
+    }
+
+    if (net_init()) {
+        serial_write("BRIGHTOS_NET_OK\n");
+    } else {
+        serial_write("BRIGHTOS_NET_UNAVAILABLE_CONTINUING\n");
     }
 
     if (ata_init()) {
