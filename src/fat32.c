@@ -103,7 +103,7 @@ static int scan_root(const char *wanted, fat32_file_t *file, char *out, u32 cap)
     return wanted ? 0 : (int)count;
 }
 int fat32_mount(void) {
-    u32 total16, fats, reserved, data_sectors, entries;
+    u32 total16, fats, reserved, data_sectors;
     mounted=0; volume_start=0; volume_sectors=blockdev_sector_count();
     if(!blockdev_is_present() || !blockdev_read_sector(0,sector)) return 0;
     if(!valid_bpb(sector)) {
