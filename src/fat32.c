@@ -318,19 +318,74 @@ static int make_short_name32(const char *name, u8 output[11])
     return 1;
 }
 
+
+static int make_lfn_alias32(const char *name, u8 output[11], u32 *name_length)
+{
+    u32 length = 0u, base = 0u, ext = 0u, i;
+    int after_dot = 0;
+    if (!name || !name[0] || !name_length) return 0;
+    while (name[length]) {
+        char ch = name[length];
+        if (length >= 12u || ch < 0x20 || ch > 0x7Eu ||
+            ch == '"' || ch == '*' || ch == '/' || ch == ':' ||
+            ch == '<' || ch == '>' || ch == '?' || ch == '\\' ||
+            ch == '|') return 0;
+        if (ch == '.') {
+            if (after_dot || length == 0u || name[length + 1u] == '\0')
+                return 0;
+            after_dot = 1;
+        }
+        ++length;
+    }
+    if (name[length - 1u] == ' ' || name[length - 1u] == '.') return 0;
+    for (i = 0u; i < 11u; ++i) output[i] = (u8)' ';
+    for (i = 0u; i < length && name[i] != '.'; ++i) {
+        char ch = name[i];
+        if (ch == ' ' || ch == '_' || ch == '-') continue;
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
+            return 0;
+        if (base < 6u) output[base++] = (u8)ch;
+    }
+    if (!base) return 0;
+    output[6] = (u8)'~';
+    output[7] = (u8)'1';
+    if (after_dot) {
+        u32 dot = 0u;
+        while (name[dot] && name[dot] != '.') ++dot;
+        for (i = dot + 1u; i < length && ext < 3u; ++i) {
+            char ch = name[i];
+            if (ch == ' ' || ch == '_' || ch == '-') continue;
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
+                return 0;
+            output[8u + ext++] = (u8)ch;
+        }
+    }
+    *name_length = length;
+    return 1;
+}
+
 int fat32_write_root_file(const char *name, const fat32_u8 *data,
                           fat32_u32 size)
 {
     u8 short_name[11];
     u32 cluster_bytes, required, found = 0u, cl, steps = 0u;
     u32 slot_lba = 0u, slot_offset = 0u, root = root_cluster;
+    u32 long_name_length = 0u;
+    int long_name_write = 0;
     u32 old_cluster = 0u, old_size = 0u, data_offset = 0u;
     int slot_found = 0, replacing = 0, deleted_found = 0;
     u32 deleted_lba = 0u, deleted_offset = 0u;
     u32 i;
 
-    if (!mounted || !name || (size && !data) ||
-        !make_short_name32(name, short_name)) return 0;
+    if (!mounted || !name || (size && !data)) return 0;
+    if (!make_short_name32(name, short_name)) {
+        fat32_file_t existing;
+        if (!make_lfn_alias32(name, short_name, &long_name_length) ||
+            fat32_find_root(name, &existing)) return 0;
+        long_name_write = 1;
+    }
     cluster_bytes = sectors_per_cluster * SECTOR_SIZE;
     if (!cluster_bytes || size > FAT32_WRITE_MAX_CLUSTERS * cluster_bytes)
         return 0;
@@ -348,13 +403,25 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
                 u8 *entry = &sector[e * ENTRY_SIZE];
                 int match = 1;
                 if (entry[0] == 0u) {
-                    slot_lba = volume_start + lba;
-                    slot_offset = e * ENTRY_SIZE;
-                    slot_found = 1;
-                    break;
+                    if (!long_name_write || e < 15u) {
+                        slot_lba = volume_start + lba;
+                        slot_offset = e * ENTRY_SIZE;
+                        slot_found = 1;
+                        break;
+                    }
+                    continue;
                 }
                 if (entry[0] == 0xE5u) {
-                    if (!deleted_found) {
+                    if (long_name_write) {
+                        if (e < 15u &&
+                            (sector[(e + 1u) * ENTRY_SIZE] == 0u ||
+                             sector[(e + 1u) * ENTRY_SIZE] == 0xE5u)) {
+                            slot_lba = volume_start + lba;
+                            slot_offset = e * ENTRY_SIZE;
+                            slot_found = 1;
+                            break;
+                        }
+                    } else if (!deleted_found) {
                         deleted_lba = volume_start + lba;
                         deleted_offset = e * ENTRY_SIZE;
                         deleted_found = 1;
@@ -367,7 +434,7 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
                     if (entry[i] != short_name[i]) { match = 0; break; }
                 }
                 if (match) {
-                    if (entry[11] & ATTR_DIR) return 0;
+                    if (long_name_write || (entry[11] & ATTR_DIR)) return 0;
                     slot_lba = volume_start + lba;
                     slot_offset = e * ENTRY_SIZE;
                     old_cluster = ((u32)rd16(&entry[20]) << 16) |
@@ -434,6 +501,31 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         for (i = 0u; i < required; ++i)
             (void)write_fat_entry32(write_clusters[i], 0u);
         return 0;
+    }
+    if (long_name_write) {
+        static const u8 name_offsets[13] = {
+            1u, 3u, 5u, 14u, 16u, 18u, 20u, 22u, 24u, 28u, 30u, 0u, 0u
+        };
+        u8 *lfn = &sector[slot_offset];
+        u32 j;
+        for (j = 0u; j < ENTRY_SIZE; ++j) lfn[j] = 0u;
+        lfn[0] = 0x41u;
+        lfn[11] = ATTR_LFN;
+        lfn[13] = lfn_checksum(short_name);
+        for (j = 0u; j < 13u; ++j) {
+            u16 codepoint;
+            u32 offset;
+            if (j < long_name_length) codepoint = (u8)name[j];
+            else if (j == long_name_length) codepoint = 0u;
+            else codepoint = 0xFFFFu;
+            if (j < 5u) offset = 1u + j * 2u;
+            else if (j < 11u) offset = 14u + (j - 5u) * 2u;
+            else offset = 28u + (j - 11u) * 2u;
+            lfn[offset] = (u8)codepoint;
+            lfn[offset + 1u] = (u8)(codepoint >> 8);
+        }
+        (void)name_offsets;
+        slot_offset += ENTRY_SIZE;
     }
     for (i = 0u; i < ENTRY_SIZE; ++i) sector[slot_offset + i] = 0u;
     for (i = 0u; i < 11u; ++i) sector[slot_offset + i] = short_name[i];
