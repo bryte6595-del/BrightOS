@@ -182,12 +182,6 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         (void)blockdev_register_ata(ata_sector_count());
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
         serial_write("BRIGHTOS_ATA_OK\n");
-        if (fat16_mount()) {
-            serial_write("FAT16: root file creation enabled; 8.3 root directory.\n");
-            serial_write("BRIGHTOS_FAT16_OK\n");
-        } else {
-            serial_write("FAT16: no supported FAT16 volume found.\n");
-        }
     } else {
         serial_write("ATA: no supported legacy ATA disk detected; continuing without storage.\n");
         serial_write("BRIGHTOS_ATA_UNAVAILABLE_CONTINUING\n");
