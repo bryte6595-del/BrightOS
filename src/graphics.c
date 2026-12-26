@@ -276,6 +276,29 @@ void graphics_cursor_reset(void)
     cursor_saved_height = 0u;
 }
 
+
+void graphics_cursor_hide(void)
+{
+    u32 row;
+    u32 column;
+
+    if (!active || !cursor_visible) {
+        cursor_visible = 0;
+        return;
+    }
+
+    for (row = 0u; row < cursor_saved_height; ++row) {
+        volatile u32 *destination =
+            framebuffer + (cursor_y + row) * framebuffer_pitch_pixels +
+            cursor_x;
+        for (column = 0u; column < cursor_saved_width; ++column) {
+            destination[column] =
+                cursor_under[row * GRAPHICS_CURSOR_WIDTH + column];
+        }
+    }
+    cursor_visible = 0;
+}
+
 void graphics_cursor_update(graphics_u32 x, graphics_u32 y)
 {
     u32 row;
@@ -331,6 +354,50 @@ void graphics_cursor_update(graphics_u32 x, graphics_u32 y)
     graphics_line(x + 2u, y + 12u, x, y + 15u, dark);
     graphics_line(x, y, x, y + 14u, white);
     graphics_line(x, y, x + 9u, y + 9u, white);
+}
+
+
+int graphics_cursor_self_test(void)
+{
+    u32 first_x;
+    u32 first_y;
+    u32 second_x;
+    u32 second_y;
+    u32 first_original;
+    u32 second_original;
+    int restored_first;
+    int restored_second;
+
+    if (!active || framebuffer_width < 64u || framebuffer_height < 64u) {
+        return 0;
+    }
+
+    first_x = framebuffer_width / 2u;
+    first_y = framebuffer_height / 2u;
+    second_x = first_x + 24u;
+    second_y = first_y + 24u;
+    if (second_x >= framebuffer_width ||
+        second_y >= framebuffer_height) {
+        return 0;
+    }
+
+    first_original =
+        framebuffer[first_y * framebuffer_pitch_pixels + first_x];
+    second_original =
+        framebuffer[second_y * framebuffer_pitch_pixels + second_x];
+
+    graphics_cursor_update(first_x, first_y);
+    graphics_cursor_update(second_x, second_y);
+    restored_first =
+        framebuffer[first_y * framebuffer_pitch_pixels + first_x] ==
+        first_original;
+
+    graphics_cursor_hide();
+    restored_second =
+        framebuffer[second_y * framebuffer_pitch_pixels + second_x] ==
+        second_original;
+
+    return restored_first && restored_second;
 }
 
 int graphics_init(graphics_u32 multiboot_info_address)
