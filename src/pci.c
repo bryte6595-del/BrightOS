@@ -16,6 +16,7 @@ static u32 function_count;
 static u32 usb_controller_count;
 static u32 network_controller_count;
 static u32 rtl8139_count;
+static u32 e1000_count;
 static int initialized;
 
 static void pci_out32(u16 port, u32 value)
@@ -77,6 +78,11 @@ static void pci_record(u8 bus, u8 device, u8 function)
     programming_interface = (u8)(class_register >> 8);
     ++function_count;
 
+    if ((id & 0xFFFFu) == 0x8086u && (id >> 16) == 0x100Eu) {
+        ++e1000_count;
+        serial_write("BRIGHTOS_PCI_E1000_CANDIDATE\n");
+    }
+
     if (class_code == 0x02u) {
         ++network_controller_count;
         if ((id & 0xFFFFu) == 0x10ECu && (id >> 16) == 0x8139u) {
@@ -121,6 +127,7 @@ int pci_init(void)
     usb_controller_count = 0u;
     network_controller_count = 0u;
     rtl8139_count = 0u;
+    e1000_count = 0u;
     initialized = 0;
 
     for (bus = 0u; bus < 256u; ++bus) {
@@ -176,6 +183,11 @@ pci_u32 pci_network_controller_count(void)
 pci_u32 pci_rtl8139_count(void)
 {
     return initialized ? rtl8139_count : 0u;
+}
+
+pci_u32 pci_e1000_count(void)
+{
+    return initialized ? e1000_count : 0u;
 }
 
 int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
