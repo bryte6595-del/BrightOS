@@ -134,6 +134,8 @@ static void shell_execute(const char *command)
         shell_write("\n");
         shell_write(net_stack_status());
         shell_write_dec("Valid Ethernet frames received: ", net_received_frames());
+        shell_write_dec("ARP replies sent: ", net_arp_replies());
+        shell_write_dec("ICMP echo replies sent: ", net_icmp_echo_replies());
         serial_write("BRIGHTOS_SHELL_NET_OK\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
