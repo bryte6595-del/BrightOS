@@ -84,7 +84,7 @@ int rtl8139_init(void)
 
     if (!pci_get_bar(&device, 0u, &io_bar) || !io_bar.is_io ||
         io_bar.size < 0x54u || io_bar.base > 0xFF00u) {
-        serial_write("RTL8139: BAR0 is missing or too small for I/O registers.\\n");
+        serial_write("RTL8139: BAR0 is missing or too small for I/O registers.\n");
         return 0;
     }
     bar = (u32)io_bar.base;

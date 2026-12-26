@@ -421,11 +421,13 @@ int paging_map_mmio(u32 physical_address, u32 size)
     end = (physical_address + size + PAGE_SIZE - 1u) & PAGE_MASK;
     if (end <= start) return 0;
 
+    __asm__ volatile ("wbinvd" : : : "memory");
     for (address = start; address < end; address += PAGE_SIZE) {
         u32 *entry = page_entry(address);
         *entry = address | PAGE_PRESENT | PAGE_WRITABLE | 0x008u | 0x010u;
         invalidate_page(address);
     }
+    __asm__ volatile ("wbinvd" : : : "memory");
     return 1;
 }
 

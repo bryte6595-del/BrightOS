@@ -100,7 +100,7 @@ static void pci_record(u8 bus, u8 device, u8 function)
     if (class_code == 0x01u && subclass == 0x06u &&
         programming_interface == 0x01u) {
         ++ahci_count;
-        serial_write("BRIGHTOS_PCI_AHCI_CANDIDATE\\n");
+        serial_write("BRIGHTOS_PCI_AHCI_CANDIDATE\n");
     }
 
     if (class_code == 0x02u) {
@@ -336,6 +336,14 @@ int pci_get_bar(const pci_device_t *device, pci_u32 index,
     else return 0;
     if (index >= bar_count) return 0;
 
+    if (index != 0u) {
+        u32 previous = pci_read32(bus, dev, function,
+                                  (u8)(0x10u + (index - 1u) * 4u));
+        if ((previous & 1u) == 0u && ((previous >> 1) & 3u) == 2u) {
+            return 0; /* This index is the upper half of a 64-bit BAR. */
+        }
+    }
+
     offset = 0x10u + index * 4u;
     original_low = pci_read32(bus, dev, function, (u8)offset);
     is_io = (original_low & 1u) != 0u;
@@ -389,7 +397,8 @@ int pci_get_bar(const pci_device_t *device, pci_u32 index,
         size = (pci_u64)((~address_mask) + 1u);
     }
 
-    if (mask == 0u || size == 0u) return 0;
+    if (mask == 0u || size == 0u ||
+        (size & (size - 1u)) != 0u) return 0;
 
     result->base = base;
     result->size = size;

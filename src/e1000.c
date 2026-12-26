@@ -118,8 +118,10 @@ int e1000_init(void)
     ready = 0;
     if (!pci_find_device(E1000_VENDOR, E1000_DEVICE, 0u, &device)) return 0;
     if (!pci_get_bar(&device, 0u, &mmio) || mmio.is_io ||
-        mmio.size < 0x5408u || mmio.base > 0xFFFFA000u) {
-        serial_write("E1000: BAR0 is missing or too small for MMIO registers.\\n");
+        mmio.size < 0x5408u || mmio.size > 0xFFFFFFFFull ||
+        mmio.base > 0xFFFFA000u ||
+        mmio.base + mmio.size > 0x100000000ull) {
+        serial_write("E1000: BAR0 is missing or too small for MMIO registers.\n");
         return 0;
     }
     bar = (u32)mmio.base;
@@ -142,10 +144,10 @@ int e1000_init(void)
                          PAGING_FLAG_CACHE_DISABLE)) !=
             (PAGING_FLAG_WRITE_THROUGH | PAGING_FLAG_CACHE_DISABLE) ||
         (mapped_flags & PAGING_FLAG_USER) != 0u) {
-        serial_write("E1000: uncached MMIO mapping verification failed.\\n");
+        serial_write("E1000: uncached MMIO mapping verification failed.\n");
         return 0;
     }
-    serial_write("BRIGHTOS_E1000_MMIO_UNCACHED_OK\\n");
+    serial_write("BRIGHTOS_E1000_MMIO_UNCACHED_OK\n");
 
     write_reg(REG_CTRL, read_reg(REG_CTRL) | (1u << 26));
     guard = 1000000u;
