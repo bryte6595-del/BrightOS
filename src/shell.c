@@ -92,7 +92,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -286,6 +286,47 @@ static void shell_execute(const char *command)
         } else {
             shell_write("Directory creation failed (invalid name, duplicate, or no space).\n");
         }
+    } else if (string_equal(command, "fat32test")) {
+        static u8 write_buffer[8193];
+        static u8 read_buffer[8193];
+        fat32_file_t test_file;
+        u32 index;
+        u32 bytes_read = 0u;
+        int matches = 1;
+
+        /* Destructive regression is restricted to the disposable 128 MiB QEMU disk. */
+        if (!fat32_is_mounted() || !ata_is_present() ||
+            ata_sector_count() != 262144u) {
+            shell_write("fat32test is restricted to the 128 MiB QEMU FAT32 test disk.\n");
+            return;
+        }
+        for (index = 0u; index < 8193u; ++index)
+            write_buffer[index] = (u8)((index * 29u) ^ (index >> 3));
+        if (!fat32_write_root_file("F32TEST.BIN", write_buffer, 8193u)) {
+            shell_write("FAT32 multi-cluster write failed.\n");
+            return;
+        }
+        for (index = 0u; index < 8193u; ++index)
+            write_buffer[index] ^= 0x5Au;
+        if (!fat32_write_root_file("F32TEST.BIN", write_buffer, 8193u) ||
+            !fat32_find_root("F32TEST.BIN", &test_file) ||
+            !fat32_read_file(&test_file, read_buffer, sizeof(read_buffer), &bytes_read) ||
+            bytes_read != 8193u) {
+            shell_write("FAT32 file replacement or readback failed.\n");
+            return;
+        }
+        for (index = 0u; index < 8193u; ++index) {
+            if (read_buffer[index] != write_buffer[index]) {
+                matches = 0;
+                break;
+            }
+        }
+        if (!matches) {
+            shell_write("FAT32 replacement data mismatch.\n");
+            return;
+        }
+        shell_write("FAT32 multi-cluster create, replace and readback passed.\n");
+        serial_write("BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK\n");
     } else if (string_starts_with(command, "write ") && command[6] != '\0') {
         char filename[13];
         const char *data;
