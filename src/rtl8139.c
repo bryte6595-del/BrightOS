@@ -3,6 +3,7 @@
  * Uses the PCI I/O BAR and 32-bit DMA buffers in the identity-mapped kernel.
  */
 #include "rtl8139.h"
+#include "dma.h"
 #include "pci.h"
 #include "serial.h"
 
@@ -103,15 +104,30 @@ int rtl8139_init(void)
         mac[i] = in8((u16)(io_base + i));
     }
 
+    rx_dma.virtual_address = (void *)0;
+    rx_dma.physical_address = 0u;
+    rx_dma.size = 0u;
+    rx_dma.frame_count = 0u;
+    tx_dma.virtual_address = (void *)0;
+    tx_dma.physical_address = 0u;
+    tx_dma.size = 0u;
+    tx_dma.frame_count = 0u;
+    if (!dma_alloc(&rx_dma, RX_BUFFER_SIZE, 256u, 32u)) {
+        serial_write("RTL8139: cannot allocate receive DMA ring.\\n");
+        return 0;
+    }
+    if (!dma_alloc(&tx_dma, TX_COUNT * TX_BUFFER_SIZE, 256u, 32u)) {
+        dma_free(&rx_dma);
+        serial_write("RTL8139: cannot allocate transmit DMA buffers.\\n");
+        return 0;
+    }
+    rx_ring = (rtl_u8 *)rx_dma.virtual_address;
+    tx_buffers = (rtl_u8 *)tx_dma.virtual_address;
     rx_offset = 0u;
     tx_index = 0u;
     for (i = 0u; i < TX_COUNT; ++i) tx_busy[i] = 0;
-    for (i = 0u; i < RX_BUFFER_SIZE; ++i) rx_ring[i] = 0u;
-    for (i = 0u; i < TX_COUNT * TX_BUFFER_SIZE; ++i) {
-        ((rtl_u8 *)tx_buffers)[i] = 0u;
-    }
 
-    out32((u16)(io_base + 0x30u), (u32)rx_ring);
+    out32((u16)(io_base + 0x30u), rx_dma.physical_address);
     out32((u16)(io_base + 0x40u), 0x03000700u);
     out32((u16)(io_base + 0x44u), 0x0000008Fu);
     out16((u16)(io_base + 0x3Cu), 0u);
@@ -160,14 +176,14 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
         if (--guard == 0u) return 0;
     }
 
-    for (i = 0u; i < length; ++i) tx_buffers[slot][i] = frame[i];
+    for (i = 0u; i < length; ++i) tx_buffers[slot * TX_BUFFER_SIZE + i] = frame[i];
     wire_length = length < 60u ? 60u : length;
     for (i = length; i < wire_length; ++i) tx_buffers[slot][i] = 0u;
 
-    out32((u16)(io_base + 0x20u + slot * 4u),
-          (u32)tx_buffers[slot]);
+    __asm__ volatile (\"\" : : : \"memory\");\n    out32((u16)(io_base + 0x20u + slot * 4u),
+          (u32)(tx_buffers + slot * TX_BUFFER_SIZE));
     out32((u16)(io_base + 0x10u + slot * 4u), wire_length);
-    tx_busy[slot] = 1;
+    tx_busy[slot] = 1;\n    __asm__ volatile (\"\" : : : \"memory\");
     guard = 1000000u;
     do {
         status = in32((u16)(io_base + 0x10u + slot * 4u));
