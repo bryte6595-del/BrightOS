@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+KERNEL_PATH="${1:-build/brightos.elf}"
+DISK_PATH="build/test-fat32-disk.img"
+LOG_PATH="build/qemu-fat32.log"
+MONITOR_LOG="build/qemu-fat32-monitor.log"
+for tool in qemu-system-i386 timeout mkfs.fat mcopy dd python3; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: missing FAT32 test tool: $tool" >&2; exit 1; }
+done
+test -s "$KERNEL_PATH"
+dd if=/dev/zero of="$DISK_PATH" bs=1M count=128 status=none
+mkfs.fat -F 32 -n BRIGHT32 --offset=2048 "$DISK_PATH" >/dev/null
+python3 - "$DISK_PATH" <<'PY'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); sectors=p.stat().st_size//512
+start=2048; count=sectors-start
+m=bytearray(512); e=bytearray(16)
+e[4]=0x0c; e[8:12]=start.to_bytes(4,"little"); e[12:16]=count.to_bytes(4,"little")
+m[446:462]=e; m[510:512]=b"\x55\xaa"
+with p.open("r+b") as f: f.write(m)
+PY
+printf 'BrightOS FAT32 read test passed.\n' > build/fat32-hello.txt
+mcopy -i "$DISK_PATH@@$((2048 * 512))" build/fat32-hello.txt ::hello.txt
+set +e
+{
+    sleep 6
+    for key in l s ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
+    sleep 1
+    for key in c a t spc h e l l o period t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
+    sleep 2
+    printf 'quit\n'
+} | timeout 25s qemu-system-i386 -machine pc -m 128M -display none \
+    -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
+    -serial "file:$LOG_PATH" -monitor stdio -no-reboot -no-shutdown \
+    -kernel "$KERNEL_PATH" >"$MONITOR_LOG" 2>&1
+status=$?
+set -e
+cat "$LOG_PATH"
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK; do
+    grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
+done
+grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
+    echo "ERROR: FAT32 file contents were not read correctly." >&2; exit 1;
+}
+if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
+    echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
+fi
+echo "QEMU FAT32 mount, root listing and file-read test passed."
