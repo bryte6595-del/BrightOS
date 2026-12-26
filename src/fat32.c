@@ -203,7 +203,7 @@ static int write_fat_entry32(u32 cluster, u32 value)
         sector[entry_offset] = (u8)(value & 0xFFu);
         sector[entry_offset + 1u] = (u8)(value >> 8);
         sector[entry_offset + 2u] = (u8)(value >> 16);
-        sector[entry_offset + 3u] = (u8)((value >> 24) & 0x0Fu);
+        sector[entry_offset + 3u] = (u8)((sector[entry_offset + 3u] & 0xF0u) | ((value >> 24) & 0x0Fu));
         if (!blockdev_write_sector(volume_start + lba, sector)) return 0;
     }
     return 1;
