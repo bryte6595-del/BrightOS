@@ -398,23 +398,83 @@ static void icmp_process(const u8 *frame, u32 length)
 int net_self_test(void)
 {
     u8 arp[42] = {0};
-    u8 ip[34] = {0};
+    u8 arp_reply[42] = {0};
+    u8 ip[42] = {0};
+    u8 ip_reply[1518] = {0};
+    const u8 local_mac[6] = {0x02u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0x01u};
+    const u8 peer_mac[6] = {0x02u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u};
+    const u8 local_ip[4] = {192u, 0u, 2u, 10u};
+    const u8 peer_ip[4] = {192u, 0u, 2u, 20u};
+    u32 i;
     u16 sum;
-    arp[12] = 0x08u; arp[13] = 0x06u;
-    arp[14] = 0x00u; arp[15] = 0x01u;
-    arp[16] = 0x08u; arp[17] = 0x00u;
-    arp[18] = 6u; arp[19] = 4u;
-    arp[20] = 0u; arp[21] = 1u;
+    u32 reply_length;
+
+    /* Validate and build a complete Ethernet ARP request/reply pair. */
+    for (i = 0u; i < 6u; ++i) {
+        arp[i] = 0xFFu;
+        arp[6u + i] = peer_mac[i];
+    }
+    write_be16(arp + 12u, 0x0806u);
+    write_be16(arp + 14u, 1u);
+    write_be16(arp + 16u, 0x0800u);
+    arp[18] = 6u;
+    arp[19] = 4u;
+    write_be16(arp + 20u, 1u);
+    for (i = 0u; i < 6u; ++i) arp[22u + i] = peer_mac[i];
+    for (i = 0u; i < 4u; ++i) {
+        arp[28u + i] = peer_ip[i];
+        arp[38u + i] = local_ip[i];
+    }
     if (!ethernet_validate(arp, sizeof(arp))) return 0;
+    reply_length = arp_build_reply(arp, sizeof(arp), arp_reply,
+                                   sizeof(arp_reply), local_mac, local_ip);
+    if (reply_length != 42u || read_be16(arp_reply + 20u) != 2u ||
+        arp_reply[0] != peer_mac[0] || arp_reply[6] != local_mac[0] ||
+        arp_reply[22] != local_mac[0] || arp_reply[32] != peer_mac[0] ||
+        arp_reply[28] != local_ip[0] || arp_reply[38] != peer_ip[0]) {
+        return 0;
+    }
     arp[18] = 5u;
     if (ethernet_validate(arp, sizeof(arp))) return 0;
-    ip[12] = 0x08u; ip[13] = 0x00u;
+
+    /* Validate an ICMP echo request and verify the generated echo reply. */
+    for (i = 0u; i < 6u; ++i) {
+        ip[i] = local_mac[i];
+        ip[6u + i] = peer_mac[i];
+    }
+    write_be16(ip + 12u, 0x0800u);
     ip[14] = 0x45u;
-    ip[16] = 0u; ip[17] = 20u;
-    ip[22] = 64u; ip[23] = 1u;
+    write_be16(ip + 16u, 28u);
+    ip[22] = 64u;
+    ip[23] = 1u;
+    for (i = 0u; i < 4u; ++i) {
+        ip[26u + i] = peer_ip[i];
+        ip[30u + i] = local_ip[i];
+    }
     sum = checksum(ip + 14u, 20u);
-    ip[24] = (u8)(sum >> 8); ip[25] = (u8)sum;
+    write_be16(ip + 24u, sum);
+    ip[34] = 8u;
+    ip[35] = 0u;
+    write_be16(ip + 38u, 0x1234u);
+    write_be16(ip + 40u, 1u);
+    sum = checksum(ip + 34u, 8u);
+    write_be16(ip + 36u, sum);
     if (!ethernet_validate(ip, sizeof(ip))) return 0;
+    reply_length = icmp_build_echo_reply(ip, sizeof(ip), ip_reply,
+                                         sizeof(ip_reply), local_ip);
+    if (reply_length != 42u || ip_reply[34] != 0u ||
+        ip_reply[26] != local_ip[0] || ip_reply[30] != peer_ip[0] ||
+        checksum(ip_reply + 34u, 8u) != 0u ||
+        checksum(ip_reply + 14u, 20u) != 0u) return 0;
+
+    /* Fragmented echo requests must not be answered. */
+    write_be16(ip + 20u, 0x2000u);
+    ip[24] = 0u;
+    ip[25] = 0u;
+    sum = checksum(ip + 14u, 20u);
+    write_be16(ip + 24u, sum);
+    if (icmp_build_echo_reply(ip, sizeof(ip), ip_reply,
+                              sizeof(ip_reply), local_ip) != 0u) return 0;
     ip[14] = 0x65u;
     if (ethernet_validate(ip, sizeof(ip))) return 0;
     return 1;
