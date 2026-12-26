@@ -1,12 +1,14 @@
 # BrightOS
 
+[![Build and kernel checks](https://github.com/bryte6595-del/BrightOS/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/bryte6595-del/BrightOS/actions/workflows/build.yml) [![Bootable USB image](https://github.com/bryte6595-del/BrightOS/actions/workflows/usb-image.yml/badge.svg?branch=main)](https://github.com/bryte6595-del/BrightOS/actions/workflows/usb-image.yml)
+
 BrightOS is an original, lightweight 32-bit x86 operating-system project. It boots through GRUB and the Multiboot v1 interface. The project targets a broad range of x86 PCs, not one particular laptop or vendor, and keeps the kernel and first-release feature set deliberately small. Hardware support is capability-driven, with fallbacks where practical.
 
-> **50% milestone rule: BrightOS is considered 50% complete only when every one of the seven acceptance categories scores strictly above 90%.** Scores cannot be averaged across categories. See [the official 50% acceptance standard](docs/50-PERCENT-ACCEPTANCE.md). The milestone is not currently certified.
+> **50% milestone rule: BrightOS is considered 50% complete only when every one of the seven acceptance categories scores strictly above 90%.** Scores cannot be averaged across categories. See [the official 50% acceptance standard](docs/50-PERCENT-ACCEPTANCE.md) and [the certification tracking issue](https://github.com/bryte6595-del/BrightOS/issues/11). The milestone is not currently certified.
 
 ## Current working milestone
 
-The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The bootable ISO is packaged with GRUB. Automated workflows build the kernel, run regression tests, create the ISO and exercise QEMU boot paths. The latest recorded workflow run failed while compiling the FAT32 module due to a compiler warning treated as an error; the ISO workflow failed at the same compilation stage. See GitHub Actions for the current run status. Physical hardware boot and separate UEFI boot tests remain release gates.
+The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The latest full GitHub Actions run passed the clean kernel build, headless regression suite (including FAT16 multi-cluster writes and FAT32 mount/list/read), ISO packaging, and graphical desktop/file-viewer QEMU tests. The separate bootable USB workflow also passed its Legacy BIOS QEMU boot check and published an ISO artifact. See [full kernel and desktop workflow run #571](https://github.com/bryte6595-del/BrightOS/actions/runs/51997555913) and [USB image workflow run #141](https://github.com/bryte6595-del/BrightOS/actions/runs/51997555924). These results are emulator evidence, not physical-hardware certification. Physical hardware boot and separate UEFI boot tests remain release gates.
 
 ### Kernel and memory
 
