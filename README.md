@@ -65,13 +65,13 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
-- Network support currently has a polling RTL8139 Ethernet driver and Ethernet/ARP/IPv4 frame validation. DHCP, DNS, TCP/UDP sockets, Wi-Fi, browser, and general internet access are not implemented.
-- USB support currently discovers PCI USB host controllers only. There is no USB device, keyboard, mouse, or mass-storage driver yet.
-- Storage currently supports legacy IDE ATA devices through the first detected LBA-capable drive and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
+- Network support includes polling RTL8139 and Intel 82540EM/e1000 drivers, DHCP address acquisition, ARP replies for the assigned address, and ICMP echo replies. ARP cache-based outbound resolution, DHCP renewal, DNS, general TCP/UDP sockets, Wi-Fi, and browser support are not implemented.
+- USB support currently discovers PCI USB host controllers only. USB device communication, HID input, and mass storage are not implemented.
+- Storage currently supports legacy IDE ATA PIO and FAT16. FAT32, NTFS, AHCI, NVMe, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
 - The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
 - The process runtime is intentionally small: no dynamic linking, TLS, process arguments, or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
 - The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
-- The ISO's Legacy BIOS path has been exercised in QEMU. Physical Dell Latitude E6510 boot, other physical machines, and UEFI firmware still need separate tests.
+- Legacy BIOS boot, the headless kernel regression suite, and the graphical desktop/file-viewer path have been exercised in QEMU. UEFI boot and physical-machine compatibility across vendors and generations still need separate tests.
 
 Passing QEMU tests is useful evidence, not proof that every physical machine will boot. Hardware compatibility must be recorded separately from emulator results.
 
