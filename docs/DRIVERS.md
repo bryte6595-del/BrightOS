@@ -31,9 +31,11 @@ The e1000 driver targets Intel 82540EM PCI ID 8086:100E, including QEMU's emulat
 
 ## Network layer
 
-The network layer validates Ethernet II frames, ARP headers and IPv4 headers, including IPv4 header checksums. It polls either supported NIC from desktop and shell loops. A minimal DHCP client sends DISCOVER/REQUEST and accepts OFFER/ACK responses, exposing the assigned IPv4 address, subnet, gateway and DNS values internally. BrightOS answers ARP requests for its leased IPv4 address and responds to valid, unfragmented ICMP echo requests addressed to that address.
+The network layer validates Ethernet II frames, ARP headers and IPv4 headers, including IPv4 header checksums. It polls either supported NIC from desktop and shell loops. A minimal DHCP client sends DISCOVER/REQUEST and accepts OFFER/ACK responses, exposing the assigned IPv4 address, subnet, gateway and DNS values internally. BrightOS answers ARP requests for its leased IPv4 address, resolves the default gateway MAC with an ARP request/reply exchange, responds to valid unfragmented ICMP echo requests, and issues bounded UDP DNS A-record queries to the DHCP-provided DNS server. The shell exposes this lookup as `dns HOST`.
 
-ARP cache-based outbound resolution, DHCP lease renewal, general UDP/TCP sockets, DNS resolution, Wi-Fi and user-facing network configuration remain future work. A DHCP lease plus local handlers is not general internet connectivity.
+DNS packet construction includes a bounded QNAME encoder, transaction ID matching, IPv4/UDP length checks, compressed-name skipping and A/IN answer extraction. The QEMU integration test boots with user-mode networking, acquires DHCP configuration, resolves `example.com`, and checks the returned A record path.
+
+This is not a general socket API: general UDP/TCP sockets, Wi-Fi, DHCP renewal, a general ARP cache, IPv6, TLS and user-facing network configuration remain future work. A DHCP lease and DNS lookup do not by themselves provide a complete browser or general internet application stack.
 
 ## FAT32 filesystem
 
