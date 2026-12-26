@@ -115,7 +115,8 @@ int rtl8139_init(void)
     out32((u16)(io_base + 0x40u), 0x03000700u);
     out32((u16)(io_base + 0x44u), 0x0000008Fu);
     out16((u16)(io_base + 0x3Cu), 0u);
-    out16((u16)(io_base + 0x3Eu), 0xFFF0u);
+    out16((u16)(io_base + 0x3Eu), 0xFFFFu);
+    out16((u16)(io_base + 0x38u), 0xFFF0u);
     out8((u16)(io_base + 0x37u), 0x0Cu);
     guard = 100000u;
     while ((in8((u16)(io_base + 0x37u)) & 0x0Cu) != 0x0Cu &&
