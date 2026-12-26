@@ -16,6 +16,7 @@
 #include "heap.h"
 #include "paging.h"
 #include "ata.h"
+#include "blockdev.h"
 #include "fat16.h"
 #include "tasking.h"
 #include "brx.h"
@@ -152,9 +153,12 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         serial_write("BRIGHTOS_PCI_UNAVAILABLE_CONTINUING\n");
     }
 
+    blockdev_init();
+
     if (ahci_init()) {
         serial_write("BRIGHTOS_AHCI_CONTROLLER_READY\n");
         if (ahci_disk_present()) {
+            (void)blockdev_register_ahci(ahci_sector_count());
             serial_write_hex("AHCI_PORT_INDEX=", ahci_port_index());
             if (ahci_self_test()) {
                 serial_write("BRIGHTOS_AHCI_READ_OK\n");
@@ -175,6 +179,7 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
 
     if (ata_init()) {
+        (void)blockdev_register_ata(ata_sector_count());
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
         serial_write("BRIGHTOS_ATA_OK\n");
         if (fat16_mount()) {
@@ -187,6 +192,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         serial_write("ATA: no supported legacy ATA disk detected; continuing without storage.\n");
         serial_write("BRIGHTOS_ATA_UNAVAILABLE_CONTINUING\n");
     }
+
+    if (!blockdev_self_test()) {
+        serial_write("BRIGHTOS_BLOCKDEV_SELFTEST_FAILED\\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_BLOCKDEV_OK\\n");
 
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
