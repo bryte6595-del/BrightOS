@@ -551,6 +551,11 @@ int net_init(void)
     rtl8139_active = 0;
     e1000_active = 0;
     active_driver = 0;
+    gateway_mac_valid = 0;
+    dns_pending = 0;
+    dns_complete = 0;
+    dns_found = 0;
+    for (i = 0u; i < 6u; ++i) gateway_mac[i] = 0u;
     received_frames = 0u;
     rejected_frames = 0u;
     dhcp_state = 0u;
@@ -826,7 +831,8 @@ int net_dns_resolve(const char *hostname, unsigned char result[4])
     u32 ip_total;
     u32 frame_length;
     u16 ip_checksum;
-    if (!hostname || !result || dhcp_state != 3u || mac == (const u8 *)0)
+    if (!hostname || hostname[0] == '\0' || !result ||
+        dhcp_state != 3u || mac == (const u8 *)0)
         return 0;
     if ((dns_address[0] | dns_address[1] | dns_address[2] | dns_address[3]) == 0u ||
         (gateway_address[0] | gateway_address[1] |
