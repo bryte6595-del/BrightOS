@@ -1,0 +1,223 @@
+/*
+ * RTL8139 10/100 Ethernet driver, polling mode.
+ * Uses the PCI I/O BAR and 32-bit DMA buffers in the identity-mapped kernel.
+ */
+#include "rtl8139.h"
+#include "pci.h"
+#include "serial.h"
+
+typedef unsigned short u16;
+typedef unsigned int u32;
+
+#define RTL_VENDOR 0x10ECu
+#define RTL_DEVICE 0x8139u
+#define RX_RING_SIZE 8192u
+#define RX_BUFFER_SIZE (RX_RING_SIZE + 16u + 1536u)
+#define TX_BUFFER_SIZE 1536u
+#define TX_COUNT 4u
+
+static u32 io_base;
+static u32 rx_offset;
+static u32 tx_index;
+static int ready;
+static rtl_u8 mac[6];
+static rtl_u8 rx_ring[RX_BUFFER_SIZE] __attribute__((aligned(256)));
+static rtl_u8 tx_buffers[TX_COUNT][TX_BUFFER_SIZE] __attribute__((aligned(256)));
+
+static void out8(u16 port, rtl_u8 value)
+{
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+static void out16(u16 port, u16 value)
+{
+    __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
+}
+static void out32(u16 port, u32 value)
+{
+    __asm__ volatile ("outl %0, %1" : : "a"(value), "Nd"(port));
+}
+static rtl_u8 in8(u16 port)
+{
+    rtl_u8 value;
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+static u16 in16(u16 port)
+{
+    u16 value;
+    __asm__ volatile ("inw %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+static u32 in32(u16 port)
+{
+    u32 value;
+    __asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
+static u16 rx_read16(u32 offset)
+{
+    return (u16)((u16)rx_ring[offset & (RX_RING_SIZE - 1u)] |
+        ((u16)rx_ring[(offset + 1u) & (RX_RING_SIZE - 1u)] << 8));
+}
+
+static void rx_copy(rtl_u8 *destination, u32 offset, u32 length)
+{
+    u32 i;
+    for (i = 0u; i < length; ++i) {
+        destination[i] = rx_ring[(offset + i) & (RX_RING_SIZE - 1u)];
+    }
+}
+
+int rtl8139_init(void)
+{
+    pci_device_t device;
+    u32 guard;
+    u32 bar;
+    u32 i;
+
+    ready = 0;
+    if (!pci_find_device(RTL_VENDOR, RTL_DEVICE, 0u, &device)) {
+        return 0;
+    }
+
+    bar = device.bar0;
+    if ((bar & 1u) == 0u) {
+        serial_write("RTL8139: BAR0 is not an I/O region; unsupported mapping.\n");
+        return 0;
+    }
+    io_base = bar & 0xFFFFFFFCu;
+    if (io_base == 0u || io_base > 0xFF00u) return 0;
+    if (!pci_enable_device(&device, 1, 0, 1)) {
+        serial_write("RTL8139: could not enable PCI I/O and bus mastering.\n");
+        return 0;
+    }
+
+    out8((u16)(io_base + 0x52u), 0u);
+    out8((u16)(io_base + 0x37u), 0x10u);
+    guard = 1000000u;
+    while ((in8((u16)(io_base + 0x37u)) & 0x10u) != 0u && guard != 0u) {
+        --guard;
+    }
+    if (guard == 0u) {
+        serial_write("RTL8139: reset timed out.\n");
+        return 0;
+    }
+
+    for (i = 0u; i < 6u; ++i) {
+        mac[i] = in8((u16)(io_base + i));
+    }
+
+    rx_offset = 0u;
+    tx_index = 0u;
+    for (i = 0u; i < RX_BUFFER_SIZE; ++i) rx_ring[i] = 0u;
+    for (i = 0u; i < TX_COUNT * TX_BUFFER_SIZE; ++i) {
+        ((rtl_u8 *)tx_buffers)[i] = 0u;
+    }
+
+    out32((u16)(io_base + 0x30u), (u32)rx_ring);
+    out32((u16)(io_base + 0x40u), 0x03000700u);
+    out32((u16)(io_base + 0x44u), 0x0000008Fu);
+    out16((u16)(io_base + 0x3Cu), 0u);
+    out16((u16)(io_base + 0x3Eu), 0xFFF0u);
+    out8((u16)(io_base + 0x37u), 0x0Cu);
+    guard = 100000u;
+    while ((in8((u16)(io_base + 0x37u)) & 0x0Cu) != 0x0Cu &&
+           guard != 0u) --guard;
+    if (guard == 0u) {
+        serial_write("RTL8139: receiver/transmitter enable timed out.\n");
+        return 0;
+    }
+
+    ready = 1;
+    serial_write("BRIGHTOS_RTL8139_READY\n");
+    serial_write_hex("RTL8139_IO_BASE=", io_base);
+    serial_write_hex("RTL8139_MAC_LOW=", (u32)mac[0] |
+        ((u32)mac[1] << 8) | ((u32)mac[2] << 16) | ((u32)mac[3] << 24));
+    return 1;
+}
+
+int rtl8139_is_ready(void)
+{
+    return ready;
+}
+
+int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
+{
+    u32 slot;
+    u32 i;
+    u32 guard;
+    u32 status;
+
+    if (!ready || frame == (const rtl_u8 *)0 ||
+        length < 14u || length > 1514u) return 0;
+    slot = tx_index;
+    for (i = 0u; i < length; ++i) tx_buffers[slot][i] = frame[i];
+
+    guard = 1000000u;
+    while ((in32((u16)(io_base + 0x10u + slot * 4u)) & 0x2000u) == 0u &&
+           guard != 0u) --guard;
+    if (guard == 0u) return 0;
+
+    out32((u16)(io_base + 0x20u + slot * 4u),
+          (u32)tx_buffers[slot]);
+    out32((u16)(io_base + 0x10u + slot * 4u), length);
+    guard = 1000000u;
+    do {
+        status = in32((u16)(io_base + 0x10u + slot * 4u));
+        if ((status & 0x2000u) != 0u) break;
+        --guard;
+    } while (guard != 0u);
+    if (guard == 0u || (status & 0x4000u) != 0u ||
+        (status & 0x8000u) == 0u) return 0;
+
+    tx_index = (slot + 1u) % TX_COUNT;
+    return 1;
+}
+
+int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
+{
+    u32 guard = 100000u;
+    u16 command;
+    u16 packet_status;
+    u16 packet_size;
+    u32 frame_length;
+
+    if (length != (rtl_u32 *)0) *length = 0u;
+    if (!ready || frame == (rtl_u8 *)0 || length == (rtl_u32 *)0) return 0;
+
+    command = in16((u16)(io_base + 0x3Eu));
+    if ((command & 1u) != 0u) return 0;
+
+    packet_status = rx_read16(rx_offset);
+    packet_size = rx_read16(rx_offset + 2u);
+    if ((packet_status & 1u) == 0u || packet_size < 4u ||
+        packet_size > 1522u) {
+        ready = 0;
+        serial_write("RTL8139: invalid receive descriptor; device stopped.\n");
+        return -1;
+    }
+
+    frame_length = (u32)packet_size - 4u;
+    if (frame_length > capacity) {
+        rx_offset = (rx_offset + 4u + (u32)packet_size + 3u) & ~3u;
+        rx_offset &= RX_RING_SIZE - 1u;
+        out16((u16)(io_base + 0x38u), (u16)(rx_offset - 16u));
+        return -1;
+    }
+
+    rx_copy(frame, (rx_offset + 4u) & (RX_RING_SIZE - 1u), frame_length);
+    rx_offset = (rx_offset + 4u + (u32)packet_size + 3u) & ~3u;
+    rx_offset &= RX_RING_SIZE - 1u;
+    out16((u16)(io_base + 0x38u), (u16)(rx_offset - 16u));
+    while ((in16((u16)(io_base + 0x3Eu)) & 1u) == 0u && guard != 0u) {
+        --guard;
+    }
+    *length = frame_length;
+    return 1;
+}
+
+const rtl_u8 *rtl8139_mac_address(void)
+{
+    return ready ? mac : (const rtl_u8 *)0;
+}
