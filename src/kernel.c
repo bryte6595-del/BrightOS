@@ -152,7 +152,8 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
             serial_write("FAT16: no supported FAT16 volume found.\n");
         }
     } else {
-        serial_write("ATA: primary master not detected.\n");
+        serial_write("ATA: no supported legacy ATA disk detected; continuing without storage.\n");
+        serial_write("BRIGHTOS_ATA_UNAVAILABLE_CONTINUING\n");
     }
 
     interrupts_init();
