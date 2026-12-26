@@ -125,6 +125,7 @@ static int dhcp_send(u8 message_type)
     u16 ip_sum;
 
     if (mac == (const u8 *)0 || active_driver == 0) return 0;
+    for (i = 0u; i < sizeof(frame); ++i) frame[i] = 0u;
     for (i = 0u; i < 6u; ++i) {
         frame[i] = 0xFFu;
         frame[6u + i] = mac[i];
@@ -375,11 +376,7 @@ unsigned int net_e1000_count(void)
 const char *net_ipv4_address(void)
 {
     u32 i;
-    u32 value;
     if (dhcp_state != 3u) return "DHCP PENDING";
-    value = 0u;
-    for (i = 0u; i < 4u; ++i) value = value * 10u + ipv4_address[i];
-    (void)value;
     {
         u32 pos = 0u;
         for (i = 0u; i < 4u; ++i) {
@@ -417,7 +414,7 @@ const char *net_hardware_status(void)
 const char *net_stack_status(void)
 {
     if (!protocol_test_passed) return "NETWORK SELF-TEST FAILED";
-    if (dhcp_state == 3u) return "DHCP CONFIGURED, UDP BASIC";
+    if (dhcp_state == 3u) return "DHCP CONFIGURED, NO SOCKET API";
     if (active_driver != 0) return "DHCP ADDRESS REQUESTING";
     return "ETHERNET / ARP / IPV4 VALIDATION READY";
 }
