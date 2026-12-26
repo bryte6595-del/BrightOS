@@ -175,11 +175,11 @@ run_ata_position_test() {
     set +e
     {
         sleep 5
-        printf 'quit\\n'
-    } | timeout 12s qemu-system-i386 \\
-        -machine pc -m 128M -display none \\
-        -drive "file=$DISK_PATH,format=raw,if=ide,index=$index" \\
-        -serial "file:$log" -monitor stdio \\
+        printf 'quit\n'
+    } | timeout 12s qemu-system-i386 \
+        -machine pc -m 128M -display none \
+        -drive "file=$DISK_PATH,format=raw,if=ide,index=$index" \
+        -serial "file:$log" -monitor stdio \
         -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >"$monitor_log" 2>&1
     local status=$?
     set -e
@@ -207,10 +207,10 @@ NO_PCI_LOG="build/qemu-no-pci.log"
 set +e
 {
     sleep 5
-    printf 'quit\\n'
-} | timeout 12s qemu-system-i386 \\
-    -machine isapc -m 128M -display none \\
-    -serial "file:$NO_PCI_LOG" -monitor stdio \\
+    printf 'quit\n'
+} | timeout 12s qemu-system-i386 \
+    -machine isapc -m 128M -display none \
+    -serial "file:$NO_PCI_LOG" -monitor stdio \
     -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-no-pci-monitor.log 2>&1
 no_pci_status=$?
 set -e
