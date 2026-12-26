@@ -1,7 +1,7 @@
 /*
- * BrightOS FAT32 read-only filesystem.
- * Supports superfloppy/primary MBR volumes, 8.3 root entries and file reads.
- * Writes are intentionally not exposed until FAT32 metadata updates are tested.
+ * BrightOS FAT32 filesystem.
+ * Supports superfloppy/primary MBR volumes, 8.3 root entries and bounded
+ * root-file create/replace operations through the shared block device.
  */
 #include "fat32.h"
 #include "blockdev.h"
