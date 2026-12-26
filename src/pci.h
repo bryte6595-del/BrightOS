@@ -33,6 +33,9 @@ pci_u32 pci_e1000_count(void);
 pci_u32 pci_ahci_controller_count(void);
 int pci_find_device(pci_u32 vendor, pci_u32 device, pci_u32 index,
                     pci_device_t *result);
+int pci_find_class(pci_u32 class_code, pci_u32 subclass,
+                   pci_u32 programming_interface, pci_u32 index,
+                   pci_device_t *result);
 int pci_get_bar(const pci_device_t *device, pci_u32 index,
                 pci_bar_t *result);
 int pci_enable_device(const pci_device_t *device, int io, int memory,
