@@ -258,6 +258,81 @@ static void draw_text(u32 x, u32 y, const char *text,
     }
 }
 
+
+#define GRAPHICS_CURSOR_WIDTH 11u
+#define GRAPHICS_CURSOR_HEIGHT 21u
+
+static u32 cursor_under[GRAPHICS_CURSOR_WIDTH * GRAPHICS_CURSOR_HEIGHT];
+static u32 cursor_x;
+static u32 cursor_y;
+static u32 cursor_saved_width;
+static u32 cursor_saved_height;
+static int cursor_visible;
+
+void graphics_cursor_reset(void)
+{
+    cursor_visible = 0;
+    cursor_saved_width = 0u;
+    cursor_saved_height = 0u;
+}
+
+void graphics_cursor_update(graphics_u32 x, graphics_u32 y)
+{
+    u32 row;
+    u32 column;
+    u32 white;
+    u32 dark;
+
+    if (!active || x >= framebuffer_width || y >= framebuffer_height) {
+        return;
+    }
+
+    if (cursor_visible) {
+        for (row = 0u; row < cursor_saved_height; ++row) {
+            volatile u32 *destination =
+                framebuffer + (cursor_y + row) * framebuffer_pitch_pixels +
+                cursor_x;
+            for (column = 0u; column < cursor_saved_width; ++column) {
+                destination[column] =
+                    cursor_under[row * GRAPHICS_CURSOR_WIDTH + column];
+            }
+        }
+    }
+
+    cursor_x = x;
+    cursor_y = y;
+    cursor_saved_width = framebuffer_width - x;
+    if (cursor_saved_width > GRAPHICS_CURSOR_WIDTH) {
+        cursor_saved_width = GRAPHICS_CURSOR_WIDTH;
+    }
+    cursor_saved_height = framebuffer_height - y;
+    if (cursor_saved_height > GRAPHICS_CURSOR_HEIGHT) {
+        cursor_saved_height = GRAPHICS_CURSOR_HEIGHT;
+    }
+
+    for (row = 0u; row < cursor_saved_height; ++row) {
+        const volatile u32 *source =
+            framebuffer + (y + row) * framebuffer_pitch_pixels + x;
+        for (column = 0u; column < cursor_saved_width; ++column) {
+            cursor_under[row * GRAPHICS_CURSOR_WIDTH + column] =
+                source[column];
+        }
+    }
+    cursor_visible = 1;
+
+    white = pack_rgb(255u, 255u, 255u);
+    dark = pack_rgb(8u, 13u, 22u);
+    graphics_line(x, y, x, y + 15u, dark);
+    graphics_line(x, y, x + 10u, y + 10u, dark);
+    graphics_line(x + 10u, y + 10u, x + 6u, y + 11u, dark);
+    graphics_line(x + 6u, y + 11u, x + 10u, y + 19u, dark);
+    graphics_line(x + 10u, y + 19u, x + 6u, y + 20u, dark);
+    graphics_line(x + 6u, y + 20u, x + 2u, y + 12u, dark);
+    graphics_line(x + 2u, y + 12u, x, y + 15u, dark);
+    graphics_line(x, y, x, y + 14u, white);
+    graphics_line(x, y, x + 9u, y + 9u, white);
+}
+
 int graphics_init(graphics_u32 multiboot_info_address)
 {
     const struct multiboot_info_framebuffer *info;
