@@ -1,8 +1,9 @@
 # BrightOS device-driver architecture
 
 BrightOS keeps bus discovery separate from device drivers. The PCI layer enumerates
-functions and exposes bounded configuration-space lookup, PCI BAR sizing for
-32-bit and 64-bit resources, and command-register enable operations. A driver must match a device explicitly, validate its BARs,
+functions and exposes bounded configuration-space lookup by vendor/device or
+class code, PCI BAR sizing for I/O, 32-bit and 64-bit MMIO resources, and
+command-register enable operations. A driver must match a device explicitly, validate its BARs,
 enable only the resources it needs, and leave unsupported hardware untouched.
 
 ## Current driver coverage
