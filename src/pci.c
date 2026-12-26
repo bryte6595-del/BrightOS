@@ -17,6 +17,7 @@ static u32 usb_controller_count;
 static u32 network_controller_count;
 static u32 rtl8139_count;
 static u32 e1000_count;
+static u32 ahci_count;
 static int initialized;
 
 static void pci_out32(u16 port, u32 value)
@@ -46,6 +47,19 @@ static u16 pci_read16(u8 bus, u8 device, u8 function, u8 offset)
 {
     u32 value = pci_read32(bus, device, function, offset);
     return (u16)(value >> ((offset & 2u) * 8u));
+}
+
+
+static void pci_write32(u8 bus, u8 device, u8 function, u8 offset,
+                        u32 value)
+{
+    u32 address = 0x80000000u |
+                  ((u32)bus << 16) |
+                  ((u32)device << 11) |
+                  ((u32)function << 8) |
+                  ((u32)offset & 0xFCu);
+    pci_out32(PCI_CONFIG_ADDRESS, address);
+    pci_out32(PCI_CONFIG_DATA, value);
 }
 
 static void pci_write16(u8 bus, u8 device, u8 function, u8 offset,
@@ -81,6 +95,12 @@ static void pci_record(u8 bus, u8 device, u8 function)
     if ((id & 0xFFFFu) == 0x8086u && (id >> 16) == 0x100Eu) {
         ++e1000_count;
         serial_write("BRIGHTOS_PCI_E1000_CANDIDATE\n");
+    }
+
+    if (class_code == 0x01u && subclass == 0x06u &&
+        programming_interface == 0x01u) {
+        ++ahci_count;
+        serial_write("BRIGHTOS_PCI_AHCI_CANDIDATE\\n");
     }
 
     if (class_code == 0x02u) {
@@ -128,6 +148,7 @@ int pci_init(void)
     network_controller_count = 0u;
     rtl8139_count = 0u;
     e1000_count = 0u;
+    ahci_count = 0u;
     initialized = 0;
 
     for (bus = 0u; bus < 256u; ++bus) {
@@ -190,6 +211,11 @@ pci_u32 pci_e1000_count(void)
     return initialized ? e1000_count : 0u;
 }
 
+pci_u32 pci_ahci_controller_count(void)
+{
+    return initialized ? ahci_count : 0u;
+}
+
 int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
                     pci_device_t *result)
 {
@@ -225,6 +251,105 @@ int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
         }
     }
     return 0;
+}
+
+
+int pci_get_bar(const pci_device_t *device, pci_u32 index,
+                pci_bar_t *result)
+{
+    u8 bus;
+    u8 dev;
+    u8 function;
+    u32 header_type;
+    u32 bar_count;
+    u32 offset;
+    u32 original_low;
+    u32 original_high = 0u;
+    u32 mask_low;
+    u32 mask_high = 0u;
+    u16 command;
+    u16 disabled_command;
+    pci_u64 base;
+    pci_u64 mask;
+    pci_u64 size;
+    int is_io;
+    int is_64;
+
+    if (!initialized || device == (const pci_device_t *)0 ||
+        result == (pci_bar_t *)0 || device->bus > 255u ||
+        device->device > 31u || device->function > 7u || index > 5u) {
+        return 0;
+    }
+
+    bus = (u8)device->bus;
+    dev = (u8)device->device;
+    function = (u8)device->function;
+    if (pci_read16(bus, dev, function, 0u) == 0xFFFFu) return 0;
+
+    header_type = (pci_read32(bus, dev, function, 0x0Cu) >> 16) & 0x7Fu;
+    if (header_type == 0u) bar_count = 6u;
+    else if (header_type == 1u) bar_count = 2u;
+    else return 0;
+    if (index >= bar_count) return 0;
+
+    offset = 0x10u + index * 4u;
+    original_low = pci_read32(bus, dev, function, (u8)offset);
+    is_io = (original_low & 1u) != 0u;
+    is_64 = 0;
+    if (!is_io) {
+        u32 memory_type = (original_low >> 1) & 3u;
+        if (memory_type == 2u) {
+            if (index + 1u >= bar_count) return 0;
+            is_64 = 1;
+            original_high = pci_read32(bus, dev, function,
+                                       (u8)(offset + 4u));
+        } else if (memory_type != 0u) {
+            return 0;
+        }
+    }
+
+    command = pci_read16(bus, dev, function, 0x04u);
+    disabled_command = (u16)(command & (u16)~3u);
+    pci_write16(bus, dev, function, 0x04u, disabled_command);
+
+    pci_write32(bus, dev, function, (u8)offset, 0xFFFFFFFFu);
+    if (is_64) {
+        pci_write32(bus, dev, function, (u8)(offset + 4u), 0xFFFFFFFFu);
+    }
+    mask_low = pci_read32(bus, dev, function, (u8)offset);
+    if (is_64) {
+        mask_high = pci_read32(bus, dev, function, (u8)(offset + 4u));
+    }
+
+    pci_write32(bus, dev, function, (u8)offset, original_low);
+    if (is_64) {
+        pci_write32(bus, dev, function, (u8)(offset + 4u), original_high);
+    }
+    pci_write16(bus, dev, function, 0x04u, command);
+
+    if (is_io) {
+        base = (pci_u64)(original_low & ~3u);
+        mask = (pci_u64)(mask_low & ~3u);
+    } else if (is_64) {
+        base = ((pci_u64)original_high << 32) |
+               (pci_u64)(original_low & ~15u);
+        mask = ((pci_u64)mask_high << 32) |
+               (pci_u64)(mask_low & ~15u);
+    } else {
+        base = (pci_u64)(original_low & ~15u);
+        mask = (pci_u64)(mask_low & ~15u);
+    }
+
+    if (mask == 0u) return 0;
+    size = (~mask) + 1u;
+    if (size == 0u) return 0;
+
+    result->base = base;
+    result->size = size;
+    result->is_io = is_io;
+    result->is_64 = is_64;
+    result->prefetchable = !is_io && ((original_low & 8u) != 0u);
+    return 1;
 }
 
 int pci_enable_device(const pci_device_t *device, int io, int memory,
