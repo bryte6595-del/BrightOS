@@ -155,5 +155,7 @@ jobs:
             build/desktop-monitor.log
             build/qemu-no-pci.log
             build/qemu-no-pci-monitor.log
+            build/qemu-ata-position-*.log
+            build/qemu-ata-position-*-monitor.log
           if-no-files-found: warn
           retention-days: 14
