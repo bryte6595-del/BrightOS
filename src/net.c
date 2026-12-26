@@ -1,10 +1,7 @@
 /*
- * BrightOS network foundation.
- *
- * This module deliberately separates protocol validation from NIC drivers.
- * It currently validates Ethernet II, ARP and IPv4 frames and reports PCI
- * network hardware. It does not claim an external link until a packet driver
- * is bound and tested.
+ * BrightOS network protocol layer.
+ * Separates Ethernet/ARP/IPv4 validation from the RTL8139 polling driver.
+ * DHCP, DNS, TCP, UDP sockets and Wi-Fi are not implemented yet.
  */
 #include "net.h"
 #include "pci.h"
@@ -17,11 +14,11 @@ typedef unsigned int u32;
 
 static u32 controller_count;
 static u32 rtl8139_count;
+static u32 received_frames;
+static u32 rejected_frames;
 static int initialized;
 static int protocol_test_passed;
 static int rtl8139_active;
-static u32 received_frames;
-static u32 rejected_frames;
 static u8 receive_buffer[1600];
 
 static u16 read_be16(const u8 *p)
@@ -43,7 +40,6 @@ static u16 checksum(const u8 *data, u32 length)
     return (u16)~sum;
 }
 
-/* Returns 1 for a structurally valid supported Ethernet frame. */
 static int ethernet_validate(const u8 *frame, u32 length)
 {
     u16 type;
@@ -58,9 +54,7 @@ static int ethernet_validate(const u8 *frame, u32 length)
             read_be16(arp + 2u) != 0x0800u ||
             arp[4] != 6u || arp[5] != 4u ||
             (read_be16(arp + 6u) != 1u &&
-             read_be16(arp + 6u) != 2u)) {
-            return 0;
-        }
+             read_be16(arp + 6u) != 2u)) return 0;
         return 1;
     }
     if (type == 0x0800u) {
@@ -74,9 +68,7 @@ static int ethernet_validate(const u8 *frame, u32 length)
         if (header_length < 20u || header_length > 60u ||
             total_length < header_length ||
             total_length > length - 14u ||
-            checksum(ip, header_length) != 0u) {
-            return 0;
-        }
+            checksum(ip, header_length) != 0u) return 0;
         return 1;
     }
     return 0;
@@ -88,7 +80,6 @@ int net_self_test(void)
     u8 ip[34] = {0};
     u16 sum;
 
-    /* Ethernet II + Ethernet/IPv4 ARP request. */
     arp[12] = 0x08u; arp[13] = 0x06u;
     arp[14] = 0x00u; arp[15] = 0x01u;
     arp[16] = 0x08u; arp[17] = 0x00u;
@@ -98,7 +89,6 @@ int net_self_test(void)
     arp[18] = 5u;
     if (ethernet_validate(arp, sizeof(arp))) return 0;
 
-    /* Minimal IPv4 header with a valid header checksum. */
     ip[12] = 0x08u; ip[13] = 0x00u;
     ip[14] = 0x45u;
     ip[16] = 0u; ip[17] = 20u;
@@ -117,27 +107,25 @@ int net_init(void)
     rtl8139_count = pci_rtl8139_count();
     initialized = 1;
     protocol_test_passed = net_self_test();
-    rtl8139_active = rtl8139_init();
+    rtl8139_active = 0;
+
+    if (rtl8139_count != 0u) {
+        rtl8139_active = rtl8139_init();
+    }
 
     serial_write_dec("NET_PCI_CONTROLLERS=", controller_count);
     serial_write_dec("NET_RTL8139_CANDIDATES=", rtl8139_count);
     if (!protocol_test_passed) {
-        serial_write("BRIGHTOS_NET_PROTOCOL_SELFTEST_FAILED
-");
+        serial_write("BRIGHTOS_NET_PROTOCOL_SELFTEST_FAILED\n");
         return 0;
     }
-    serial_write("BRIGHTOS_NET_PROTOCOL_OK
-");
+    serial_write("BRIGHTOS_NET_PROTOCOL_OK\n");
     if (rtl8139_active) {
-        serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\
-");
-    }
-    if (controller_count == 0u) {
-        serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER
-");
+        serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\n");
+    } else if (controller_count == 0u) {
+        serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER\n");
     } else {
-        serial_write("BRIGHTOS_NET_HARDWARE_DISCOVERED_DRIVER_PENDING
-");
+        serial_write("BRIGHTOS_NET_HARDWARE_DISCOVERED_DRIVER_PENDING\n");
     }
     return 1;
 }
@@ -155,8 +143,8 @@ unsigned int net_rtl8139_count(void)
 const char *net_hardware_status(void)
 {
     if (!initialized) return "NOT INITIALIZED";
-    if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
     if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";
+    if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
     if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
     return "NIC FOUND, DRIVER PENDING";
 }
