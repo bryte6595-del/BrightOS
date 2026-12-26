@@ -12,6 +12,7 @@
 #include "brx.h"
 #include "pci.h"
 #include "process.h"
+#include "net.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -348,6 +349,7 @@ void shell_run(void)
 
     for (;;) {
         int character = keyboard_getchar();
+        net_poll();
 
         if (character < 0) {
             task_yield();
