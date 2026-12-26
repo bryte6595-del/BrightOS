@@ -278,23 +278,26 @@ static void dhcp_process(const u8 *frame, u32 length)
 static u32 arp_replies;
 static u32 icmp_echo_replies;
 
-static void arp_process(const u8 *frame, u32 length)
-{
-    u8 reply[42];
-    const u8 *arp;
-    const u8 *mac = active_mac();
-    u32 i;
 
-    if (dhcp_state != 3u || mac == (const u8 *)0 || length < 42u ||
-        read_be16(frame + 12u) != 0x0806u) return;
+static u32 arp_build_reply(const u8 *frame, u32 length, u8 *reply,
+                           u32 capacity, const u8 *local_mac,
+                           const u8 *local_ip)
+{
+    const u8 *arp;
+    u32 i;
+    if (frame == (const u8 *)0 || reply == (u8 *)0 ||
+        local_mac == (const u8 *)0 || local_ip == (const u8 *)0 ||
+        capacity < 42u || length < 42u ||
+        read_be16(frame + 12u) != 0x0806u) return 0u;
     arp = frame + 14u;
-    if (read_be16(arp + 6u) != 1u ||
-        arp[24] != ipv4_address[0] || arp[25] != ipv4_address[1] ||
-        arp[26] != ipv4_address[2] || arp[27] != ipv4_address[3]) return;
+    if (read_be16(arp) != 1u || read_be16(arp + 2u) != 0x0800u ||
+        arp[4] != 6u || arp[5] != 4u || read_be16(arp + 6u) != 1u ||
+        arp[24] != local_ip[0] || arp[25] != local_ip[1] ||
+        arp[26] != local_ip[2] || arp[27] != local_ip[3]) return 0u;
 
     for (i = 0u; i < 6u; ++i) {
         reply[i] = arp[8u + i];
-        reply[6u + i] = mac[i];
+        reply[6u + i] = local_mac[i];
         reply[32u + i] = arp[8u + i];
     }
     write_be16(reply + 12u, 0x0806u);
@@ -303,17 +306,17 @@ static void arp_process(const u8 *frame, u32 length)
     reply[18] = 6u;
     reply[19] = 4u;
     write_be16(reply + 20u, 2u);
-    for (i = 0u; i < 6u; ++i) reply[22u + i] = mac[i];
+    for (i = 0u; i < 6u; ++i) reply[22u + i] = local_mac[i];
     for (i = 0u; i < 4u; ++i) {
-        reply[28u + i] = ipv4_address[i];
+        reply[28u + i] = local_ip[i];
         reply[38u + i] = arp[14u + i];
     }
-    if (net_send_frame(reply, sizeof(reply))) ++arp_replies;
+    return 42u;
 }
 
-static void icmp_process(const u8 *frame, u32 length)
+static u32 icmp_build_echo_reply(const u8 *frame, u32 length, u8 *reply,
+                                 u32 capacity, const u8 *local_ip)
 {
-    u8 reply[1518];
     const u8 *ip;
     u8 *out_ip;
     u8 *icmp;
@@ -322,21 +325,22 @@ static void icmp_process(const u8 *frame, u32 length)
     u32 i;
     u16 value;
 
-    if (dhcp_state != 3u || length < 42u ||
-        read_be16(frame + 12u) != 0x0800u) return;
+    if (frame == (const u8 *)0 || reply == (u8 *)0 ||
+        local_ip == (const u8 *)0 || length < 42u ||
+        read_be16(frame + 12u) != 0x0800u) return 0u;
     ip = frame + 14u;
     header_length = (u32)(ip[0] & 0x0Fu) * 4u;
     total_length = read_be16(ip + 2u);
     if ((ip[0] >> 4) != 4u || header_length < 20u ||
         header_length > 60u || total_length < header_length + 8u ||
-        total_length > length - 14u || ip[9] != 1u ||
-        (read_be16(ip + 6u) & 0x3FFFu) != 0u ||
-        ip[16] != ipv4_address[0] || ip[17] != ipv4_address[1] ||
-        ip[18] != ipv4_address[2] || ip[19] != ipv4_address[3]) return;
+        total_length > length - 14u || total_length + 14u > capacity ||
+        ip[9] != 1u || (read_be16(ip + 6u) & 0x3FFFu) != 0u ||
+        ip[16] != local_ip[0] || ip[17] != local_ip[1] ||
+        ip[18] != local_ip[2] || ip[19] != local_ip[3]) return 0u;
 
     icmp = (u8 *)(ip + header_length);
     if (icmp[0] != 8u || icmp[1] != 0u ||
-        checksum(icmp, total_length - header_length) != 0u) return;
+        checksum(icmp, total_length - header_length) != 0u) return 0u;
 
     for (i = 0u; i < 6u; ++i) {
         reply[i] = frame[6u + i];
@@ -363,8 +367,32 @@ static void icmp_process(const u8 *frame, u32 length)
     icmp[3] = 0u;
     value = checksum(icmp, total_length - header_length);
     write_be16(icmp + 2u, value);
+    return 14u + total_length;
+}
 
-    if (net_send_frame(reply, 14u + total_length)) ++icmp_echo_replies;
+static void arp_process(const u8 *frame, u32 length)
+{
+    u8 reply[42];
+    const u8 *mac = active_mac();
+    u32 reply_length;
+    if (dhcp_state != 3u || mac == (const u8 *)0) return;
+    reply_length = arp_build_reply(frame, length, reply, sizeof(reply),
+                                   mac, ipv4_address);
+    if (reply_length != 0u && net_send_frame(reply, reply_length)) {
+        ++arp_replies;
+    }
+}
+
+static void icmp_process(const u8 *frame, u32 length)
+{
+    u8 reply[1518];
+    u32 reply_length;
+    if (dhcp_state != 3u) return;
+    reply_length = icmp_build_echo_reply(frame, length, reply,
+                                         sizeof(reply), ipv4_address);
+    if (reply_length != 0u && net_send_frame(reply, reply_length)) {
+        ++icmp_echo_replies;
+    }
 }
 
 int net_self_test(void)
