@@ -96,7 +96,7 @@ $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
 $(BUILD)/pci.o: src/pci.c src/pci.h src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/rtl8139.o: src/rtl8139.c src/rtl8139.h src/pci.h src/serial.h | $(BUILD)
+$(BUILD)/rtl8139.o: src/rtl8139.c src/rtl8139.h src/pci.h src/serial.h src/dma.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h | $(BUILD)
