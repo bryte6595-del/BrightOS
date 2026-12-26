@@ -34,7 +34,7 @@ Desktop keyboard shortcuts:
 - `X`: close the active window.
 - `Q`: leave the graphical desktop and enter the text shell.
 
-### Network foundation\n\n- PCI network-class device discovery, including RTL8139 candidate identification.\n- Ethernet II, ARP and IPv4 frame-structure and IPv4-header-checksum validation with boot-time self-tests.\n- Network protocol code is separated from NIC hardware drivers. No packet-capable NIC driver, DHCP, DNS, TCP/UDP sockets, Wi-Fi or internet access is claimed yet.\n\n### Storage and shell
+### Network foundation\n\n- PCI network-class discovery and a polling-mode RTL8139 10/100 Ethernet driver with PCI I/O BAR setup, bus mastering, DMA receive ring, transmit buffers and frame polling.\n- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests.\n- Shell `net` diagnostics and a desktop Network Status window. DHCP, DNS, TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.\n\n### Storage and shell
 
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions, using the first LBA-capable disk found; bounded polling, LBA28 sector reads and writes, and flush support.
 - Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
@@ -57,7 +57,7 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
-- Network support is currently a protocol-validation foundation only. PCI Ethernet controllers can be identified, but no NIC packet driver, DHCP, DNS, TCP/UDP socket API, Wi-Fi, browser, or internet access is implemented.
+- Network support currently has a polling RTL8139 Ethernet driver and Ethernet/ARP/IPv4 frame validation. DHCP, DNS, TCP/UDP sockets, Wi-Fi, browser, and general internet access are not implemented.
 - USB support currently discovers PCI USB host controllers only. There is no USB device, keyboard, mouse, or mass-storage driver yet.
 - Storage currently supports legacy IDE ATA devices through the first detected LBA-capable drive and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
 - The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
