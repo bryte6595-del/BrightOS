@@ -7,6 +7,7 @@
 #include "serial.h"
 #include "rtl8139.h"
 #include "e1000.h"
+#include "interrupts.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -27,6 +28,13 @@ static u8 ipv4_address[4];
 static u8 subnet_mask[4];
 static u8 gateway_address[4];
 static u8 dns_address[4];
+static u8 gateway_mac[6];
+static int gateway_mac_valid;
+static int dns_pending;
+static int dns_complete;
+static int dns_found;
+static u16 dns_transaction_id;
+static u8 dns_result[4];
 static u8 offered_address[4];
 static u8 dhcp_server[4];
 static u32 dhcp_state;
@@ -370,17 +378,67 @@ static u32 icmp_build_echo_reply(const u8 *frame, u32 length, u8 *reply,
     return 14u + total_length;
 }
 
+static int ipv4_equal(const u8 *left, const u8 *right)
+{
+    return left[0] == right[0] && left[1] == right[1] &&
+           left[2] == right[2] && left[3] == right[3];
+}
+
+static int arp_send_request(const u8 target_ip[4])
+{
+    u8 frame[42];
+    const u8 *mac = active_mac();
+    u32 i;
+    if (mac == (const u8 *)0 || target_ip == (const u8 *)0) return 0;
+    for (i = 0u; i < 6u; ++i) {
+        frame[i] = 0xFFu;
+        frame[6u + i] = mac[i];
+        frame[22u + i] = mac[i];
+        frame[32u + i] = 0u;
+    }
+    write_be16(frame + 12u, 0x0806u);
+    write_be16(frame + 14u, 1u);
+    write_be16(frame + 16u, 0x0800u);
+    frame[18] = 6u;
+    frame[19] = 4u;
+    write_be16(frame + 20u, 1u);
+    for (i = 0u; i < 4u; ++i) {
+        frame[28u + i] = ipv4_address[i];
+        frame[38u + i] = target_ip[i];
+    }
+    return net_send_frame(frame, sizeof(frame));
+}
+
 static void arp_process(const u8 *frame, u32 length)
 {
     u8 reply[42];
     const u8 *mac = active_mac();
+    const u8 *arp;
     u32 reply_length;
-    if (dhcp_state != 3u || mac == (const u8 *)0) return;
+    u32 i;
+    if (dhcp_state != 3u || mac == (const u8 *)0 ||
+        length < 42u || read_be16(frame + 12u) != 0x0806u) return;
+    arp = frame + 14u;
+
+    /* Learn the default gateway MAC from its ARP reply to our request. */
+    if (read_be16(arp + 6u) == 2u &&
+        ipv4_equal(arp + 14u, gateway_address) &&
+        ipv4_equal(arp + 24u, ipv4_address)) {
+        int target_is_us = 1;
+        for (i = 0u; i < 6u; ++i) {
+            if (arp[18u + i] != mac[i]) target_is_us = 0;
+        }
+        if (target_is_us) {
+            for (i = 0u; i < 6u; ++i) gateway_mac[i] = arp[8u + i];
+            gateway_mac_valid = 1;
+        }
+        return;
+    }
+
     reply_length = arp_build_reply(frame, length, reply, sizeof(reply),
                                    mac, ipv4_address);
-    if (reply_length != 0u && net_send_frame(reply, reply_length)) {
+    if (reply_length != 0u && net_send_frame(reply, reply_length))
         ++arp_replies;
-    }
 }
 
 static void icmp_process(const u8 *frame, u32 length)
@@ -630,6 +688,79 @@ int net_send_frame(const unsigned char *frame, unsigned int length)
     return 0;
 }
 
+
+static int dns_skip_name(const u8 *packet, u32 length, u32 *offset)
+{
+    while (*offset < length) {
+        u8 label = packet[(*offset)++];
+        if (label == 0u) return 1;
+        if ((label & 0xC0u) == 0xC0u) {
+            if (*offset >= length) return 0;
+            ++(*offset);
+            return 1;
+        }
+        if ((label & 0xC0u) != 0u || label > 63u ||
+            (u32)label > length - *offset) return 0;
+        *offset += label;
+    }
+    return 0;
+}
+
+static void dns_process(const u8 *frame, u32 length)
+{
+    const u8 *ip;
+    const u8 *udp;
+    const u8 *dns;
+    u32 ip_header, ip_total, udp_length, dns_length, offset;
+    u32 questions, answers, i;
+    if (!dns_pending || length < 14u + 20u + 8u + 12u ||
+        read_be16(frame + 12u) != 0x0800u) return;
+    ip = frame + 14u;
+    ip_header = (u32)(ip[0] & 0x0Fu) * 4u;
+    ip_total = read_be16(ip + 2u);
+    if ((ip[0] >> 4) != 4u || ip[9] != 17u ||
+        ip_header < 20u || ip_header > 60u ||
+        ip_total < ip_header + 20u || ip_total > length - 14u ||
+        !ipv4_equal(ip + 12u, dns_address) ||
+        !ipv4_equal(ip + 16u, ipv4_address)) return;
+    udp = ip + ip_header;
+    udp_length = read_be16(udp + 4u);
+    if (read_be16(udp) != 53u || read_be16(udp + 2u) != 49152u ||
+        udp_length < 20u || udp_length > ip_total - ip_header) return;
+    dns = udp + 8u;
+    dns_length = udp_length - 8u;
+    if (read_be16(dns) != dns_transaction_id ||
+        (read_be16(dns + 2u) & 0x8000u) == 0u ||
+        (read_be16(dns + 2u) & 0x000Fu) != 0u) return;
+    questions = read_be16(dns + 4u);
+    answers = read_be16(dns + 6u);
+    if (questions > 8u || answers > 64u) return;
+    offset = 12u;
+    for (i = 0u; i < questions; ++i) {
+        if (!dns_skip_name(dns, dns_length, &offset) ||
+            offset + 4u > dns_length) return;
+        offset += 4u;
+    }
+    for (i = 0u; i < answers; ++i) {
+        u16 type, class_code, data_length;
+        if (!dns_skip_name(dns, dns_length, &offset) ||
+            offset + 10u > dns_length) return;
+        type = read_be16(dns + offset);
+        class_code = read_be16(dns + offset + 2u);
+        data_length = read_be16(dns + offset + 8u);
+        offset += 10u;
+        if ((u32)data_length > dns_length - offset) return;
+        if (type == 1u && class_code == 1u && data_length == 4u) {
+            copy_ipv4(dns_result, dns + offset);
+            dns_found = 1;
+            dns_complete = 1;
+            return;
+        }
+        offset += data_length;
+    }
+    dns_complete = 1;
+}
+
 void net_poll(void)
 {
     u32 length;
@@ -650,6 +781,7 @@ void net_poll(void)
                 arp_process(receive_buffer, length);
                 icmp_process(receive_buffer, length);
                 dhcp_process(receive_buffer, length);
+                dns_process(receive_buffer, length);
             } else {
                 ++rejected_frames;
             }
@@ -678,4 +810,106 @@ unsigned int net_arp_replies(void)
 unsigned int net_icmp_echo_replies(void)
 {
     return icmp_echo_replies;
+}
+
+
+int net_dns_resolve(const char *hostname, unsigned char result[4])
+{
+    u8 frame[14u + 20u + 8u + 300u];
+    u8 *ip = frame + 14u;
+    u8 *udp = ip + 20u;
+    u8 *dns = udp + 8u;
+    const u8 *mac = active_mac();
+    u32 position = 12u;
+    u32 i;
+    u32 start_ticks;
+    u32 ip_total;
+    u32 frame_length;
+    u16 ip_checksum;
+    if (!hostname || !result || dhcp_state != 3u || mac == (const u8 *)0)
+        return 0;
+    if ((dns_address[0] | dns_address[1] | dns_address[2] | dns_address[3]) == 0u ||
+        (gateway_address[0] | gateway_address[1] |
+         gateway_address[2] | gateway_address[3]) == 0u) return 0;
+
+    if (!gateway_mac_valid) {
+        if (!arp_send_request(gateway_address)) return 0;
+        start_ticks = timer_ticks();
+        while (!gateway_mac_valid &&
+               (u32)(timer_ticks() - start_ticks) < 200u) net_poll();
+        if (!gateway_mac_valid) return 0;
+    }
+
+    /* Encode a bounded DNS A/IN question. */
+    for (i = 0u; i < 300u; ++i) frame[i] = 0u;
+    {
+        u32 name_pos = 0u;
+        while (hostname[name_pos] != '\0') {
+            u32 label_start = name_pos;
+            u32 label_length;
+            while (hostname[name_pos] != '\0' && hostname[name_pos] != '.')
+                ++name_pos;
+            label_length = name_pos - label_start;
+            if (label_length == 0u || label_length > 63u ||
+                position + label_length + 6u > 300u) return 0;
+            dns[position++] = (u8)label_length;
+            while (label_start < name_pos) {
+                char ch = hostname[label_start++];
+                if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+                dns[position++] = (u8)ch;
+            }
+            if (hostname[name_pos] == '.') {
+                ++name_pos;
+                if (hostname[name_pos] == '\0') break;
+            }
+        }
+    }
+    dns[position++] = 0u;
+    write_be16(dns, (u16)(++dns_transaction_id));
+    write_be16(dns + 2u, 0x0100u);
+    write_be16(dns + 4u, 1u);
+    write_be16(dns + 6u, 0u);
+    write_be16(dns + 8u, 0u);
+    write_be16(dns + 10u, 0u);
+    write_be16(dns + position, 1u);
+    write_be16(dns + position + 2u, 1u);
+    position += 4u;
+
+    for (i = 0u; i < 6u; ++i) {
+        frame[i] = gateway_mac[i];
+        frame[6u + i] = mac[i];
+    }
+    write_be16(frame + 12u, 0x0800u);
+    for (i = 0u; i < 20u; ++i) ip[i] = 0u;
+    ip[0] = 0x45u;
+    ip_total = 20u + 8u + position;
+    write_be16(ip + 2u, (u16)ip_total);
+    write_be16(ip + 4u, dns_transaction_id);
+    write_be16(ip + 6u, 0x4000u);
+    ip[8] = 64u;
+    ip[9] = 17u;
+    copy_ipv4(ip + 12u, ipv4_address);
+    copy_ipv4(ip + 16u, dns_address);
+    ip_checksum = checksum(ip, 20u);
+    write_be16(ip + 10u, ip_checksum);
+    write_be16(udp, 49152u);
+    write_be16(udp + 2u, 53u);
+    write_be16(udp + 4u, (u16)(8u + position));
+    write_be16(udp + 6u, 0u);
+    frame_length = 14u + ip_total;
+
+    dns_pending = 1;
+    dns_complete = 0;
+    dns_found = 0;
+    if (!net_send_frame(frame, frame_length)) {
+        dns_pending = 0;
+        return 0;
+    }
+    start_ticks = timer_ticks();
+    while (!dns_complete && (u32)(timer_ticks() - start_ticks) < 500u)
+        net_poll();
+    dns_pending = 0;
+    if (!dns_complete || !dns_found) return 0;
+    copy_ipv4(result, dns_result);
+    return 1;
 }
