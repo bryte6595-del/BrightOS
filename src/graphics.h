@@ -15,6 +15,8 @@ void graphics_fill(graphics_u32 x, graphics_u32 y, graphics_u32 width,
 void graphics_line(graphics_u32 x0, graphics_u32 y0,
                    graphics_u32 x1, graphics_u32 y1,
                    graphics_u32 color);
+void graphics_cursor_reset(void);
+void graphics_cursor_update(graphics_u32 x, graphics_u32 y);
 void graphics_text(graphics_u32 x, graphics_u32 y, const char *text,
                    graphics_u32 foreground, graphics_u32 background);
 void graphics_console_init(void);
