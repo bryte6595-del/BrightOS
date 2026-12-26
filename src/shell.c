@@ -201,44 +201,44 @@ static void shell_execute(const char *command)
                 fs_read_buffer[index] = 0u;
             }
 
-            serial_write("FAT16_TEST_STAGE=write\\n");
+            serial_write("FAT16_TEST_STAGE=write\n");
             if (!fat16_write_root_file("BIGTEST.BIN", fs_write_buffer,
                                        8193u)) {
-                serial_write("FAT16_TEST_FAIL=write\\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\\n");
+                serial_write("FAT16_TEST_FAIL=write\n");
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
                 return;
             }
 
-            serial_write("FAT16_TEST_STAGE=find\\n");
+            serial_write("FAT16_TEST_STAGE=find\n");
             if (fat16_find_root("BIGTEST.BIN", &test_file) != 1) {
-                serial_write("FAT16_TEST_FAIL=find\\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\\n");
+                serial_write("FAT16_TEST_FAIL=find\n");
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
                 return;
             }
 
-            serial_write("FAT16_TEST_STAGE=size\\n");
+            serial_write("FAT16_TEST_STAGE=size\n");
             if (test_file.size != 8193u) {
-                serial_write("FAT16_TEST_FAIL=size\\n");
+                serial_write("FAT16_TEST_FAIL=size\n");
                 serial_write_dec("FAT16_TEST_FILE_SIZE=", test_file.size);
-                serial_write("\\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\\n");
+                serial_write("\n");
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
                 return;
             }
 
-            serial_write("FAT16_TEST_STAGE=read\\n");
+            serial_write("FAT16_TEST_STAGE=read\n");
             if (!fat16_read_file(&test_file, fs_read_buffer,
                                  sizeof(fs_read_buffer), &bytes_read)) {
-                serial_write("FAT16_TEST_FAIL=read\\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\\n");
+                serial_write("FAT16_TEST_FAIL=read\n");
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
                 return;
             }
 
-            serial_write("FAT16_TEST_STAGE=bytes-read\\n");
+            serial_write("FAT16_TEST_STAGE=bytes-read\n");
             if (bytes_read != 8193u) {
-                serial_write("FAT16_TEST_FAIL=bytes-read\\n");
+                serial_write("FAT16_TEST_FAIL=bytes-read\n");
                 serial_write_dec("FAT16_TEST_BYTES_READ=", bytes_read);
-                serial_write("\\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\\n");
+                serial_write("\n");
+                shell_write("FAT16 multi-cluster write/read test failed.\n");
                 return;
             }
 
@@ -265,7 +265,7 @@ static void shell_execute(const char *command)
     } else if (string_equal(command, "ls")) {
         int count = fat16_is_mounted() ? fat16_list_root(directory_buffer, sizeof(directory_buffer)) : fat32_list_root(directory_buffer, sizeof(directory_buffer));
         if (count < 0) {
-            shell_write("No mounted FAT16/FAT32 root directory or read error.\\n");
+            shell_write("No mounted FAT16/FAT32 root directory or read error.\n");
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_OK\n");
