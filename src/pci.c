@@ -38,7 +38,7 @@ static void pci_write16(u8 bus, u8 device, u8 function, u8 offset, u16 value)
                   ((u32)device << 11) | ((u32)function << 8) |
                   ((u32)offset & 0xFCu);
     pci_out32(PCI_CONFIG_ADDRESS, address);
-    __asm__ volatile (\"outw %0, %1\" : : \"a\"(value),\"Nd\"((u16)(PCI_CONFIG_DATA + (offset & 2u))));
+    __asm__ volatile ("outw %0, %1" : : "a"(value),"Nd"((u16)(PCI_CONFIG_DATA + (offset & 2u))));
 }
 
 static u32 pci_read32(u8 bus, u8 device, u8 function, u8 offset)
@@ -249,5 +249,10 @@ int pci_enable_device(const pci_device_t *device, int io, int memory,
     if (memory) command |= 0x0002u;
     if (bus_master) command |= 0x0004u;
     pci_write16(bus, dev, function, 0x04u, command);
-    return (pci_read16(bus, dev, function, 0x04u) & command) == command;
+    {
+        u16 required = (u16)((io ? 1u : 0u) |
+                             (memory ? 2u : 0u) |
+                             (bus_master ? 4u : 0u));
+        return (pci_read16(bus, dev, function, 0x04u) & required) == required;
+    }
 }
