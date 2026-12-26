@@ -78,6 +78,8 @@ send_text() {
         local key="${text:index:1}"
         if [[ "$key" == " " ]]; then
             key="spc"
+        elif [[ "$key" == "." ]]; then
+            key="dot"
         fi
         printf 'sendkey %s\n' "$key"
         sleep 0.20
@@ -336,3 +338,32 @@ if [[ "$e1000_status" -ne 0 && "$e1000_status" -ne 124 ]]; then
     exit 1
 fi
 echo "QEMU e1000 driver initialization test passed."
+
+# Exercise outbound ARP, UDP DNS request construction and DNS A-record parsing
+# through QEMU's user-mode network and DNS forwarder.
+DNS_LOG="build/qemu-dns.log"
+set +e
+{
+    sleep 6
+    send_text "dns example.com"
+    sleep 7
+    printf 'quit\n'
+} | timeout 25s qemu-system-i386 \
+    -machine pc -m 128M -display none -nic user,model=rtl8139 \
+    -serial "file:$DNS_LOG" -monitor stdio \
+    -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-dns-monitor.log 2>&1
+dns_status=$?
+set -e
+if ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$DNS_LOG" ||
+   ! grep -q "BRIGHTOS_DNS_RESOLVED" "$DNS_LOG" ||
+   ! grep -q "DNS A record:" "$DNS_LOG"; then
+    echo "ERROR: outbound ARP/UDP DNS lookup did not resolve example.com." >&2
+    cat "$DNS_LOG" >&2
+    cat build/qemu-dns-monitor.log >&2
+    exit 1
+fi
+if [[ "$dns_status" -ne 0 && "$dns_status" -ne 124 ]]; then
+    echo "ERROR: DNS QEMU test exited unexpectedly ($dns_status)." >&2
+    exit 1
+fi
+echo "QEMU outbound ARP and UDP DNS A-record test passed."
