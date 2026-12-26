@@ -4,7 +4,7 @@ BrightOS is an original, lightweight 32-bit x86 operating-system project. It boo
 
 ## Current working milestone
 
-The kernel builds as a freestanding ELF32 image for Intel 80386-compatible CPUs. The bootable ISO is packaged with GRUB. The automated workflow builds the kernel, runs the regression suite, creates the ISO, boots the graphical desktop in QEMU, and exercises the file viewer. Legacy BIOS boot is tested in QEMU. Physical hardware boot and a separate UEFI boot test remain release gates.
+The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The bootable ISO is packaged with GRUB. The automated workflow builds the kernel, runs the regression suite, creates the ISO, boots the graphical desktop in QEMU, and exercises the file viewer. Legacy BIOS boot is tested in QEMU. Physical hardware boot and a separate UEFI boot test remain release gates.
 
 ### Kernel and memory
 
