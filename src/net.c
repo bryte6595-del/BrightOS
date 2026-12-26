@@ -9,6 +9,7 @@
 #include "net.h"
 #include "pci.h"
 #include "serial.h"
+#include "rtl8139.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -18,6 +19,10 @@ static u32 controller_count;
 static u32 rtl8139_count;
 static int initialized;
 static int protocol_test_passed;
+static int rtl8139_active;
+static u32 received_frames;
+static u32 rejected_frames;
+static u8 receive_buffer[1600];
 
 static u16 read_be16(const u8 *p)
 {
@@ -112,6 +117,7 @@ int net_init(void)
     rtl8139_count = pci_rtl8139_count();
     initialized = 1;
     protocol_test_passed = net_self_test();
+    rtl8139_active = rtl8139_init();
 
     serial_write_dec("NET_PCI_CONTROLLERS=", controller_count);
     serial_write_dec("NET_RTL8139_CANDIDATES=", rtl8139_count);
@@ -120,7 +126,7 @@ int net_init(void)
         return 0;
     }
     serial_write("BRIGHTOS_NET_PROTOCOL_OK\n");
-    if (controller_count == 0u) {
+    if (rtl8139_active) {\n        serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\\n");\n    }\n    if (controller_count == 0u) {
         serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER\n");
     } else {
         serial_write("BRIGHTOS_NET_HARDWARE_DISCOVERED_DRIVER_PENDING\n");
@@ -142,7 +148,7 @@ const char *net_hardware_status(void)
 {
     if (!initialized) return "NOT INITIALIZED";
     if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
-    if (rtl8139_count != 0u) return "RTL8139 FOUND, DRIVER PENDING";
+    if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";\n    if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
     return "NIC FOUND, DRIVER PENDING";
 }
 
@@ -151,4 +157,35 @@ const char *net_stack_status(void)
     return protocol_test_passed ?
            "ETHERNET / ARP / IPV4 VALIDATION READY" :
            "NETWORK SELF-TEST FAILED";
+}
+
+int net_send_frame(const unsigned char *frame, unsigned int length)
+{
+    return rtl8139_active && rtl8139_send(frame, length);
+}
+
+void net_poll(void)
+{
+    u32 length;
+    int result;
+
+    if (!rtl8139_active) return;
+    do {
+        length = 0u;
+        result = rtl8139_receive(receive_buffer, sizeof(receive_buffer),
+                                 &length);
+        if (result > 0) {
+            if (ethernet_validate(receive_buffer, length)) {
+                ++received_frames;
+            } else {
+                ++rejected_frames;
+            }
+        }
+    } while (result > 0);
+    if (!rtl8139_is_ready()) rtl8139_active = 0;
+}
+
+unsigned int net_received_frames(void)
+{
+    return received_frames;
 }
