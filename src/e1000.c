@@ -5,6 +5,7 @@
 #include "e1000.h"
 #include "dma.h"
 #include "pci.h"
+#include "paging.h"
 #include "serial.h"
 
 typedef unsigned short u16;
@@ -129,6 +130,11 @@ int e1000_init(void)
         mmio_base > 0xFFFFA000u) return 0;
     if (!pci_enable_device(&device, 0, 1, 1)) {
         serial_write("E1000: could not enable PCI memory and bus mastering.\n");
+        return 0;
+    }
+
+    if (!paging_map_mmio(mmio_base, (u32)mmio.size)) {
+        serial_write("E1000: could not map MMIO as uncached memory.\\n");
         return 0;
     }
 
