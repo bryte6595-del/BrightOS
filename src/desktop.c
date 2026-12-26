@@ -441,6 +441,11 @@ void desktop_run(void)
     keyboard_init();
     mouse_available = mouse_init();
     serial_write(mouse_available ? "BRIGHTOS_MOUSE_OK\n" : "BRIGHTOS_MOUSE_UNAVAILABLE\n");
+    if (graphics_cursor_self_test()) {
+        serial_write("BRIGHTOS_CURSOR_SAVE_RESTORE_OK\n");
+    } else {
+        serial_write("BRIGHTOS_CURSOR_SELFTEST_FAILED\n");
+    }
     redraw();
     serial_write("BRIGHTOS_DESKTOP_READY\n");
 
@@ -448,7 +453,7 @@ void desktop_run(void)
         int key = keyboard_getchar();
         ui_changed = 0;
         pointer_moved = 0;
-        if (key == 'q' || key == 'Q') return;
+        if (key == 'q' || key == 'Q') { graphics_cursor_hide(); return; }
         if (key == 'f' || key == 'F') {
             open_app(APP_FILES);
             ui_changed = 1;
