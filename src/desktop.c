@@ -111,13 +111,17 @@ static void draw_background(void)
                   rgb(33u, 74u, 118u));
     graphics_fill(118u, screen_h - 49u, 42u, 40u,
                   rgb(33u, 74u, 118u));
+    graphics_fill(168u, screen_h - 49u, 42u, 40u,
+                  rgb(33u, 74u, 118u));
     text(27u, screen_h - 34u, "B", rgb(255u, 255u, 255u),
          rgb(33u, 74u, 118u));
     text(78u, screen_h - 34u, "F", rgb(255u, 255u, 255u),
          rgb(33u, 74u, 118u));
     text(128u, screen_h - 34u, "T", rgb(255u, 255u, 255u),
          rgb(33u, 74u, 118u));
-    text(178u, screen_h - 34u, "Q  SHELL",
+    text(178u, screen_h - 34u, "N", rgb(255u, 255u, 255u),
+         rgb(33u, 74u, 118u));
+    text(228u, screen_h - 34u, "Q  SHELL",
          rgb(183u, 199u, 220u), rgb(10u, 18u, 31u));
 }
 
@@ -441,6 +445,9 @@ static void click_at(void)
     } else if ((pointer_y >= dock_y && pointer_x < 165u) ||
                inside(pointer_x, pointer_y, 20u, 170u, 75u, 76u)) {
         open_app(APP_TERMINAL);
+    } else if ((pointer_y >= dock_y && pointer_x < 215u) ||
+               inside(pointer_x, pointer_y, 20u, 354u, 80u, 76u)) {
+        open_app(APP_NETWORK);
     } else if (inside(pointer_x, pointer_y, 20u, 262u, 80u, 76u)) {
         open_app(APP_SETTINGS);
     } else {
