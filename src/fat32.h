@@ -1,0 +1,16 @@
+#ifndef BRIGHTOS_FAT32_H
+#define BRIGHTOS_FAT32_H
+typedef unsigned char fat32_u8;
+typedef unsigned int fat32_u32;
+typedef struct fat32_file {
+    char name[13];
+    fat32_u32 size;
+    fat32_u32 first_cluster;
+} fat32_file_t;
+int fat32_mount(void);
+int fat32_is_mounted(void);
+int fat32_list_root(char *output, fat32_u32 capacity);
+int fat32_find_root(const char *name, fat32_file_t *file);
+int fat32_read_file(const fat32_file_t *file, fat32_u8 *buffer,
+                    fat32_u32 capacity, fat32_u32 *bytes_read);
+#endif
