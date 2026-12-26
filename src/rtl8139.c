@@ -19,6 +19,7 @@ typedef unsigned int u32;
 static u32 io_base;
 static u32 rx_offset;
 static u32 tx_index;
+static int tx_busy[TX_COUNT];
 static int ready;
 static rtl_u8 mac[6];
 static rtl_u8 rx_ring[RX_BUFFER_SIZE] __attribute__((aligned(256)));
@@ -110,6 +111,7 @@ int rtl8139_init(void)
 
     rx_offset = 0u;
     tx_index = 0u;
+    for (i = 0u; i < TX_COUNT; ++i) tx_busy[i] = 0;
     for (i = 0u; i < RX_BUFFER_SIZE; ++i) rx_ring[i] = 0u;
     for (i = 0u; i < TX_COUNT * TX_BUFFER_SIZE; ++i) {
         ((rtl_u8 *)tx_buffers)[i] = 0u;
