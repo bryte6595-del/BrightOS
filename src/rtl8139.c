@@ -70,6 +70,7 @@ static void rx_copy(rtl_u8 *destination, u32 offset, u32 length)
 int rtl8139_init(void)
 {
     pci_device_t device;
+    pci_bar_t io_bar;
     u32 guard;
     u32 bar;
     u32 i;
@@ -81,12 +82,17 @@ int rtl8139_init(void)
         return 0;
     }
 
-    bar = device.bar0;
-    if ((bar & 1u) == 0u) {
+    if (!pci_get_bar(&device, 0u, &io_bar) || !io_bar.is_io ||
+        io_bar.size < 0x54u || io_bar.base > 0xFF00u) {
+        serial_write("RTL8139: BAR0 is missing or too small for I/O registers.\\n");
+        return 0;
+    }
+    bar = (u32)io_bar.base;
+    if ((bar & 3u) != 0u) {
         serial_write("RTL8139: BAR0 is not an I/O region; unsupported mapping.\n");
         return 0;
     }
-    io_base = bar & 0xFFFFFFFCu;
+    io_base = bar;
     if (io_base == 0u || io_base > 0xFF00u) return 0;
     if (!pci_enable_device(&device, 1, 0, 1)) {
         serial_write("RTL8139: could not enable PCI I/O and bus mastering.\n");
