@@ -392,6 +392,68 @@ pmm_u32 pmm_alloc_frame(void)
     return 0u;
 }
 
+/*
+ * Allocate a physically contiguous run below max_frame_exclusive.
+ * alignment_frames must be a power of two. The allocator is single-CPU
+ * today; callers must not invoke it concurrently from interrupt context.
+ */
+pmm_u32 pmm_alloc_contiguous(pmm_u32 frame_count,
+                             pmm_u32 alignment_frames,
+                             pmm_u32 max_frame_exclusive)
+{
+    u32 first;
+    u32 limit;
+    u32 candidate;
+    u32 pass;
+
+    if (frame_count == 0u) return 0u;
+    if (alignment_frames == 0u) alignment_frames = 1u;
+    if ((alignment_frames & (alignment_frames - 1u)) != 0u) return 0u;
+
+    limit = max_frame_exclusive;
+    if (limit == 0u || limit > PMM_MAX_FRAMES) limit = PMM_MAX_FRAMES;
+    if (limit <= PMM_FIRST_FRAME || frame_count > limit - PMM_FIRST_FRAME) {
+        return 0u;
+    }
+
+    first = allocation_hint;
+    if (first < PMM_FIRST_FRAME || first >= limit) first = PMM_FIRST_FRAME;
+
+    for (pass = 0u; pass < 2u; ++pass) {
+        u32 range_start = pass == 0u ? first : PMM_FIRST_FRAME;
+        u32 range_end = pass == 0u ? limit : first;
+        candidate = (range_start + alignment_frames - 1u) &
+                    ~(alignment_frames - 1u);
+
+        while (candidate <= range_end &&
+               frame_count <= range_end - candidate) {
+            u32 index;
+            for (index = 0u; index < frame_count; ++index) {
+                u32 frame = candidate + index;
+                if (!bit_is_set(managed_bitmap, frame) ||
+                    bit_is_set(used_bitmap, frame)) break;
+            }
+
+            if (index == frame_count) {
+                for (index = 0u; index < frame_count; ++index) {
+                    bit_set(used_bitmap, candidate + index);
+                }
+                free_frames -= frame_count;
+                allocation_hint = candidate + frame_count;
+                if (allocation_hint >= PMM_MAX_FRAMES) {
+                    allocation_hint = PMM_FIRST_FRAME;
+                }
+                return candidate << PMM_FRAME_SHIFT;
+            }
+
+            candidate += alignment_frames;
+        }
+    }
+
+    return 0u;
+}
+
+
 int pmm_frame_is_allocated(pmm_u32 physical_address)
 {
     u32 frame;
@@ -441,6 +503,7 @@ int pmm_self_test(void)
     u32 first = pmm_alloc_frame();
     u32 second = pmm_alloc_frame();
     u32 third = pmm_alloc_frame();
+    u32 contiguous = pmm_alloc_contiguous(3u, 2u, PMM_MAX_FRAMES);
     int valid = first != 0u && second != 0u && third != 0u &&
                 first != second && first != third && second != third;
 
@@ -454,5 +517,5 @@ int pmm_self_test(void)
         valid = pmm_free_frame(third) && valid;
     }
 
-    return valid && free_frames == before;
+    return valid && contiguous != 0u && free_frames == before;
 }
