@@ -218,10 +218,10 @@ AHCI_LOG="build/qemu-ahci-discovery.log"
 set +e
 {
     sleep 5
-    printf 'quit\\n'
-} | timeout 12s qemu-system-i386 \\
-    -machine q35 -m 128M -display none \\
-    -serial "file:$AHCI_LOG" -monitor stdio \\
+    printf 'quit\n'
+} | timeout 12s qemu-system-i386 \
+    -machine q35 -m 128M -display none \
+    -serial "file:$AHCI_LOG" -monitor stdio \
     -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-ahci-monitor.log 2>&1
 ahci_status=$?
 set -e
