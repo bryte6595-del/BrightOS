@@ -274,6 +274,99 @@ static void dhcp_process(const u8 *frame, u32 length)
     }
 }
 
+
+static u32 arp_replies;
+static u32 icmp_echo_replies;
+
+static void arp_process(const u8 *frame, u32 length)
+{
+    u8 reply[42];
+    const u8 *arp;
+    const u8 *mac = active_mac();
+    u32 i;
+
+    if (dhcp_state != 3u || mac == (const u8 *)0 || length < 42u ||
+        read_be16(frame + 12u) != 0x0806u) return;
+    arp = frame + 14u;
+    if (read_be16(arp + 6u) != 1u ||
+        arp[24] != ipv4_address[0] || arp[25] != ipv4_address[1] ||
+        arp[26] != ipv4_address[2] || arp[27] != ipv4_address[3]) return;
+
+    for (i = 0u; i < 6u; ++i) {
+        reply[i] = arp[8u + i];
+        reply[6u + i] = mac[i];
+        reply[22u + i] = arp[8u + i];
+    }
+    write_be16(reply + 12u, 0x0806u);
+    write_be16(reply + 14u, 1u);
+    write_be16(reply + 16u, 0x0800u);
+    reply[18] = 6u;
+    reply[19] = 4u;
+    write_be16(reply + 20u, 2u);
+    for (i = 0u; i < 6u; ++i) reply[22u + i] = mac[i];
+    for (i = 0u; i < 4u; ++i) {
+        reply[28u + i] = ipv4_address[i];
+        reply[38u + i] = arp[14u + i];
+    }
+    if (net_send_frame(reply, sizeof(reply))) ++arp_replies;
+}
+
+static void icmp_process(const u8 *frame, u32 length)
+{
+    u8 reply[1518];
+    const u8 *ip;
+    u8 *out_ip;
+    u8 *icmp;
+    u32 header_length;
+    u32 total_length;
+    u32 i;
+    u16 value;
+
+    if (dhcp_state != 3u || length < 42u ||
+        read_be16(frame + 12u) != 0x0800u) return;
+    ip = frame + 14u;
+    header_length = (u32)(ip[0] & 0x0Fu) * 4u;
+    total_length = read_be16(ip + 2u);
+    if ((ip[0] >> 4) != 4u || header_length < 20u ||
+        header_length > 60u || total_length < header_length + 8u ||
+        total_length > length - 14u || ip[9] != 1u ||
+        (read_be16(ip + 6u) & 0x1FFFu) != 0u ||
+        ip[16] != ipv4_address[0] || ip[17] != ipv4_address[1] ||
+        ip[18] != ipv4_address[2] || ip[19] != ipv4_address[3]) return;
+
+    icmp = (u8 *)(ip + header_length);
+    if (icmp[0] != 8u || icmp[1] != 0u ||
+        checksum(icmp, total_length - header_length) != 0u) return;
+
+    for (i = 0u; i < 6u; ++i) {
+        reply[i] = frame[6u + i];
+        reply[6u + i] = frame[i];
+    }
+    write_be16(reply + 12u, 0x0800u);
+    for (i = 0u; i < total_length; ++i) reply[14u + i] = ip[i];
+
+    out_ip = reply + 14u;
+    for (i = 0u; i < 4u; ++i) {
+        u8 source = out_ip[12u + i];
+        out_ip[12u + i] = out_ip[16u + i];
+        out_ip[16u + i] = source;
+    }
+    out_ip[8] = 64u;
+    out_ip[10] = 0u;
+    out_ip[11] = 0u;
+    value = checksum(out_ip, header_length);
+    write_be16(out_ip + 10u, value);
+
+    icmp = out_ip + header_length;
+    icmp[0] = 0u;
+    icmp[2] = 0u;
+    icmp[3] = 0u;
+    value = checksum(icmp, total_length - header_length);
+    write_be16(icmp + 2u, value);
+
+    if (net_send_frame(reply, 14u + total_length)) ++icmp_echo_replies;
+}
+
 int net_self_test(void)
 {
     u8 arp[42] = {0};
@@ -307,6 +400,8 @@ int net_init(void)
     e1000_count = pci_e1000_count();
     initialized = 1;
     protocol_test_passed = net_self_test();
+    arp_replies = 0u;
+    icmp_echo_replies = 0u;
     rtl8139_active = 0;
     e1000_active = 0;
     active_driver = 0;
@@ -414,7 +509,7 @@ const char *net_hardware_status(void)
 const char *net_stack_status(void)
 {
     if (!protocol_test_passed) return "NETWORK SELF-TEST FAILED";
-    if (dhcp_state == 3u) return "DHCP CONFIGURED, NO SOCKET API";
+    if (dhcp_state == 3u) return "DHCP + ARP REPLY + ICMP ECHO";
     if (active_driver != 0) return "DHCP ADDRESS REQUESTING";
     return "ETHERNET / ARP / IPV4 VALIDATION READY";
 }
@@ -443,6 +538,8 @@ void net_poll(void)
         if (result > 0) {
             if (ethernet_validate(receive_buffer, length)) {
                 ++received_frames;
+                arp_process(receive_buffer, length);
+                icmp_process(receive_buffer, length);
                 dhcp_process(receive_buffer, length);
             } else {
                 ++rejected_frames;
