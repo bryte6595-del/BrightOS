@@ -4,6 +4,7 @@
  */
 
 #include "pmm.h"
+#include "dma.h"
 #include "elf32.h"
 #include "elfload.h"
 #include "gdt.h"
@@ -92,6 +93,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
 
     serial_write("BRIGHTOS_PMM_OK\n");
+
+    if (!dma_self_test()) {
+        serial_write("BRIGHTOS_DMA_SELFTEST_FAILED\\n");
+        serial_write("BRIGHTOS_BOOT_ERROR\\n");
+        halt_forever();
+    }
+    serial_write("BRIGHTOS_DMA_OK\\n");
 
     kheap_init();
     if (!kheap_self_test()) {
