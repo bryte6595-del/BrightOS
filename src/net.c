@@ -1,7 +1,6 @@
 /*
- * BrightOS network protocol layer.
- * Separates Ethernet/ARP/IPv4 validation from the RTL8139 polling driver.
- * DHCP, DNS, TCP, UDP sockets and Wi-Fi are not implemented yet.
+ * BrightOS Ethernet frame layer.
+ * Device-independent validation and polling for supported NIC drivers.
  */
 #include "net.h"
 #include "pci.h"
@@ -34,7 +33,6 @@ static u16 checksum(const u8 *data, u32 length)
 {
     u32 sum = 0u;
     u32 i = 0u;
-
     while (i + 1u < length) {
         sum += read_be16(data + i);
         i += 2u;
@@ -47,10 +45,7 @@ static u16 checksum(const u8 *data, u32 length)
 static int ethernet_validate(const u8 *frame, u32 length)
 {
     u16 type;
-
-    if (frame == (const u8 *)0 || length < 14u || length > 1518u) {
-        return 0;
-    }
+    if (frame == (const u8 *)0 || length < 14u || length > 1518u) return 0;
     type = read_be16(frame + 12u);
     if (type == 0x0806u) {
         const u8 *arp = frame + 14u;
@@ -65,7 +60,6 @@ static int ethernet_validate(const u8 *frame, u32 length)
         const u8 *ip = frame + 14u;
         u32 header_length;
         u32 total_length;
-
         if (length < 34u || (ip[0] >> 4) != 4u) return 0;
         header_length = (u32)(ip[0] & 0x0Fu) * 4u;
         total_length = read_be16(ip + 2u);
@@ -83,7 +77,6 @@ int net_self_test(void)
     u8 arp[42] = {0};
     u8 ip[34] = {0};
     u16 sum;
-
     arp[12] = 0x08u; arp[13] = 0x06u;
     arp[14] = 0x00u; arp[15] = 0x01u;
     arp[16] = 0x08u; arp[17] = 0x00u;
@@ -92,7 +85,6 @@ int net_self_test(void)
     if (!ethernet_validate(arp, sizeof(arp))) return 0;
     arp[18] = 5u;
     if (ethernet_validate(arp, sizeof(arp))) return 0;
-
     ip[12] = 0x08u; ip[13] = 0x00u;
     ip[14] = 0x45u;
     ip[16] = 0u; ip[17] = 20u;
@@ -113,9 +105,18 @@ int net_init(void)
     initialized = 1;
     protocol_test_passed = net_self_test();
     rtl8139_active = 0;
+    e1000_active = 0;
+    active_driver = 0;
+    received_frames = 0u;
+    rejected_frames = 0u;
 
     if (rtl8139_count != 0u) {
         rtl8139_active = rtl8139_init();
+        if (rtl8139_active) active_driver = 1;
+    }
+    if (!rtl8139_active && e1000_count != 0u) {
+        e1000_active = e1000_init();
+        if (e1000_active) active_driver = 2;
     }
 
     serial_write_dec("NET_PCI_CONTROLLERS=", controller_count);
@@ -126,8 +127,11 @@ int net_init(void)
         return 0;
     }
     serial_write("BRIGHTOS_NET_PROTOCOL_OK\n");
-    if (rtl8139_active) {
+    if (active_driver != 0) {
         serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\n");
+        serial_write(active_driver == 1 ?
+                     "BRIGHTOS_NET_RTL8139_ACTIVE\n" :
+                     "BRIGHTOS_NET_E1000_ACTIVE\n");
     } else if (controller_count == 0u) {
         serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER\n");
     } else {
@@ -146,13 +150,25 @@ unsigned int net_rtl8139_count(void)
     return initialized ? rtl8139_count : 0u;
 }
 
+unsigned int net_e1000_count(void)
+{
+    return initialized ? e1000_count : 0u;
+}
+
+const char *net_ipv4_address(void)
+{
+    return "NOT CONFIGURED";
+}
+
 const char *net_hardware_status(void)
 {
     if (!initialized) return "NOT INITIALIZED";
     if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";
     if (e1000_active) return "INTEL E1000 ETHERNET ACTIVE";
     if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
-    if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
+    if (rtl8139_count != 0u || e1000_count != 0u) {
+        return "SUPPORTED NIC FOUND, INIT FAILED";
+    }
     return "NIC FOUND, DRIVER PENDING";
 }
 
@@ -165,8 +181,8 @@ const char *net_stack_status(void)
 
 int net_send_frame(const unsigned char *frame, unsigned int length)
 {
-    if (rtl8139_active) return rtl8139_send(frame, length);
-    if (e1000_active) return e1000_send(frame, length);
+    if (active_driver == 1) return rtl8139_send(frame, length);
+    if (active_driver == 2) return e1000_send(frame, length);
     return 0;
 }
 
@@ -174,12 +190,16 @@ void net_poll(void)
 {
     u32 length;
     int result;
-
-    if (!active_driver) return;
+    if (active_driver == 0) return;
     do {
         length = 0u;
-        result = rtl8139_receive(receive_buffer, sizeof(receive_buffer),
-                                 &length);
+        if (active_driver == 1) {
+            result = rtl8139_receive(receive_buffer,
+                                     sizeof(receive_buffer), &length);
+        } else {
+            result = e1000_receive(receive_buffer,
+                                   sizeof(receive_buffer), &length);
+        }
         if (result > 0) {
             if (ethernet_validate(receive_buffer, length)) {
                 ++received_frames;
@@ -188,11 +208,11 @@ void net_poll(void)
             }
         }
     } while (result > 0);
+
     if (active_driver == 1 && !rtl8139_is_ready()) {
         rtl8139_active = 0;
         active_driver = 0;
-    }
-    if (active_driver == 2 && !e1000_is_ready()) {
+    } else if (active_driver == 2 && !e1000_is_ready()) {
         e1000_active = 0;
         active_driver = 0;
     }
