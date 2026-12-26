@@ -163,7 +163,7 @@ static void shell_execute(const char *command)
             shell_write("DNS lookup failed or timed out.\n");
             serial_write("BRIGHTOS_DNS_LOOKUP_FAILED\n");
         }
-else if (string_equal(command, "net")) {
+    } else if (string_equal(command, "net")) {
         shell_write_dec("PCI network controllers: ", net_controller_count());
         shell_write_dec("RTL8139 candidates: ", net_rtl8139_count());
         shell_write_dec("Intel e1000 candidates: ", net_e1000_count());
