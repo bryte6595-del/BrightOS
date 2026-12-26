@@ -122,7 +122,7 @@ set -e
 
 cat "$LOG_PATH"
 
-for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ELF32_LOADER_OK BRIGHTOS_ATA_OK BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_MULTI_CLUSTER_OK BRIGHTOS_FAT16_OK BRIGHTOS_FAT16_WRITE_OK BRIGHTOS_FAT16_MKDIR_OK BRIGHTOS_SHELL_LS_DIR_OK BRIGHTOS_TASKING_OK BRIGHTOS_PCI_OK BRIGHTOS_RING3_OK BRIGHTOS_RING3_MULTI_TASK_OK BRIGHTOS_USER_FAULT_RECOVERY_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
+for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ELF32_LOADER_OK BRIGHTOS_ATA_OK ATA_DEVICE=PRIMARY_MASTER BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_MULTI_CLUSTER_OK BRIGHTOS_FAT16_OK BRIGHTOS_FAT16_WRITE_OK BRIGHTOS_FAT16_MKDIR_OK BRIGHTOS_SHELL_LS_DIR_OK BRIGHTOS_TASKING_OK BRIGHTOS_PCI_OK BRIGHTOS_RING3_OK BRIGHTOS_RING3_MULTI_TASK_OK BRIGHTOS_USER_FAULT_RECOVERY_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
               BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_PCI_OK BRIGHTOS_SHELL_USB_OK BRIGHTOS_USB_CONTROLLER_DETECTED BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK BRIGHTOS_ELF_USER_PROCESS_STARTED BRIGHTOS_ELF_USER_CLEANUP_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
@@ -164,6 +164,42 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
+
+# Probe additional legacy IDE positions. The driver must skip absent
+# devices and discover disks attached as a primary slave or secondary master.
+run_ata_position_test() {
+    local index="$1"
+    local expected="$2"
+    local log="build/qemu-ata-position-$index.log"
+    local monitor_log="build/qemu-ata-position-$index-monitor.log"
+    set +e
+    {
+        sleep 5
+        printf 'quit\\n'
+    } | timeout 12s qemu-system-i386 \\
+        -machine pc -m 128M -display none \\
+        -drive "file=$DISK_PATH,format=raw,if=ide,index=$index" \\
+        -serial "file:$log" -monitor stdio \\
+        -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >"$monitor_log" 2>&1
+    local status=$?
+    set -e
+
+    if ! grep -q "ATA_DEVICE=$expected" "$log" ||
+       ! grep -q "BRIGHTOS_FAT16_OK" "$log"; then
+        echo "ERROR: ATA position $index did not mount the test FAT16 disk." >&2
+        cat "$log" >&2
+        cat "$monitor_log" >&2
+        exit 1
+    fi
+    if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
+        echo "ERROR: ATA position QEMU exited unexpectedly (status: $status)." >&2
+        exit 1
+    fi
+}
+
+run_ata_position_test 1 PRIMARY_SLAVE
+run_ata_position_test 2 SECONDARY_MASTER
+echo "QEMU primary-slave and secondary-master ATA discovery tests passed."
 
 # A non-PCI ISA PC is a useful compatibility probe: optional PCI discovery
 # must never prevent the generic x86 kernel from reaching its boot-ready state.
