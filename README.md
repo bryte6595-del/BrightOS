@@ -1,6 +1,6 @@
 # BrightOS
 
-BrightOS is an original, lightweight 32-bit x86 operating-system project. It boots through GRUB and the Multiboot v1 interface. The project targets older PCs first and keeps the kernel and first-release feature set deliberately small.
+BrightOS is an original, lightweight 32-bit x86 operating-system project. It boots through GRUB and the Multiboot v1 interface. The project targets a broad range of x86 PCs, not one particular laptop or vendor, and keeps the kernel and first-release feature set deliberately small. Hardware support is capability-driven, with fallbacks where practical.
 
 ## Current working milestone
 
@@ -66,6 +66,10 @@ BrightOS is an early operating-system project, not yet a daily-use desktop repla
 - The ISO's Legacy BIOS path has been exercised in QEMU. Physical Dell Latitude E6510 boot, other physical machines, and UEFI firmware still need separate tests.
 
 Passing QEMU tests is useful evidence, not proof that every physical machine will boot. Hardware compatibility must be recorded separately from emulator results.
+
+## Hardware compatibility
+
+BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite now includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) for the supported baseline and current limitations.
 
 ## Project principles
 
