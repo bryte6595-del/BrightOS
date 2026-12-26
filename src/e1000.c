@@ -112,6 +112,8 @@ int e1000_init(void)
     u32 i;
     u32 low;
     u32 high;
+    u32 mapped_physical;
+    u32 mapped_flags;
 
     ready = 0;
     if (!pci_find_device(E1000_VENDOR, E1000_DEVICE, 0u, &device)) return 0;
@@ -133,10 +135,17 @@ int e1000_init(void)
         return 0;
     }
 
-    if (!paging_map_mmio(mmio_base, (u32)mmio.size)) {
-        serial_write("E1000: could not map MMIO as uncached memory.\\n");
+    if (!paging_map_mmio(mmio_base, (u32)mmio.size) ||
+        !paging_query(mmio_base, &mapped_physical, &mapped_flags) ||
+        mapped_physical != mmio_base ||
+        (mapped_flags & (PAGING_FLAG_WRITE_THROUGH |
+                         PAGING_FLAG_CACHE_DISABLE)) !=
+            (PAGING_FLAG_WRITE_THROUGH | PAGING_FLAG_CACHE_DISABLE) ||
+        (mapped_flags & PAGING_FLAG_USER) != 0u) {
+        serial_write("E1000: uncached MMIO mapping verification failed.\\n");
         return 0;
     }
+    serial_write("BRIGHTOS_E1000_MMIO_UNCACHED_OK\\n");
 
     write_reg(REG_CTRL, read_reg(REG_CTRL) | (1u << 26));
     guard = 1000000u;
