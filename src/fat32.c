@@ -19,8 +19,11 @@ typedef unsigned int u32;
 static int mounted;
 static u32 volume_start, volume_sectors, total_sectors, fat_start;
 static u32 sectors_per_fat, data_start, sectors_per_cluster, cluster_count;
+static u32 fat_count;
 static u32 root_cluster;
 static u8 sector[SECTOR_SIZE];
+#define FAT32_WRITE_MAX_CLUSTERS 128u
+static u32 write_clusters[FAT32_WRITE_MAX_CLUSTERS];
 
 static u16 rd16(const u8 *p) { return (u16)(p[0] | ((u16)p[1] << 8)); }
 static u32 rd32(const u8 *p) {
@@ -121,7 +124,7 @@ int fat32_mount(void) {
         }
         if(!found) return 0;
     }
-    reserved=rd16(&sector[14]); fats=sector[16]; sectors_per_cluster=sector[13];
+    reserved=rd16(&sector[14]); fats=sector[16]; fat_count=fats; sectors_per_cluster=sector[13];
     total16=rd16(&sector[19]); total_sectors=total16?total16:rd32(&sector[32]);
     sectors_per_fat=rd32(&sector[36]); root_cluster=rd32(&sector[44])&0x0FFFFFFFu;
     if(!reserved || !fats || fats>2u || !sectors_per_fat || !total_sectors ||
@@ -168,4 +171,214 @@ int fat32_read_file(const fat32_file_t *file, fat32_u8 *buffer,
         }
     }
     *bytes_read=copied; return 1;
+}
+
+
+static int read_fat_entry32(u32 cluster, u32 *value)
+{
+    u32 offset = cluster * 4u;
+    u32 sector_index = offset / SECTOR_SIZE;
+    u32 entry_offset = offset % SECTOR_SIZE;
+    if (cluster < 2u || cluster >= cluster_count + 2u ||
+        sector_index >= sectors_per_fat ||
+        !read_rel(fat_start + sector_index, sector)) return 0;
+    *value = rd32(&sector[entry_offset]) & 0x0FFFFFFFu;
+    return 1;
+}
+
+static int write_fat_entry32(u32 cluster, u32 value)
+{
+    u32 offset = cluster * 4u;
+    u32 sector_index = offset / SECTOR_SIZE;
+    u32 entry_offset = offset % SECTOR_SIZE;
+    u32 copy;
+    if (cluster < 2u || cluster >= cluster_count + 2u ||
+        sector_index >= sectors_per_fat || value > 0x0FFFFFFFu) return 0;
+    for (copy = 0u; copy < fat_count; ++copy) {
+        u32 lba = 0u;
+        if (copy > (0xFFFFFFFFu - fat_start - sector_index) / sectors_per_fat)
+            return 0;
+        lba = fat_start + copy * sectors_per_fat + sector_index;
+        if (!read_rel(lba, sector)) return 0;
+        sector[entry_offset] = (u8)(value & 0xFFu) |
+                               (u8)(sector[entry_offset] & 0xF0u);
+        sector[entry_offset + 1u] = (u8)(value >> 8);
+        sector[entry_offset + 2u] = (u8)(value >> 16);
+        sector[entry_offset + 3u] = (u8)((value >> 24) & 0x0Fu);
+        if (!blockdev_write_sector(volume_start + lba, sector)) return 0;
+    }
+    return 1;
+}
+
+static int make_short_name32(const char *name, u8 output[11])
+{
+    u32 i = 0u, base = 0u, ext = 0u;
+    while (i < 11u) output[i++] = (u8)' ';
+    i = 0u;
+    while (name[i] && name[i] != '.') {
+        char ch = name[i++];
+        if (base >= 8u) return 0;
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+              ch == '_' || ch == '-')) return 0;
+        output[base++] = (u8)ch;
+    }
+    if (!base) return 0;
+    if (name[i] == '.') {
+        ++i;
+        while (name[i]) {
+            char ch = name[i++];
+            if (ext >= 3u) return 0;
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                  ch == '_' || ch == '-')) return 0;
+            output[8u + ext++] = (u8)ch;
+        }
+    }
+    return 1;
+}
+
+int fat32_write_root_file(const char *name, const fat32_u8 *data,
+                          fat32_u32 size)
+{
+    u8 short_name[11];
+    u32 cluster_bytes, required, found = 0u, cl, steps = 0u;
+    u32 slot_lba = 0u, slot_offset = 0u, root = root_cluster;
+    u32 old_cluster = 0u, old_size = 0u, data_offset = 0u;
+    int slot_found = 0, replacing = 0;
+    u32 i;
+
+    if (!mounted || !name || (size && !data) ||
+        !make_short_name32(name, short_name)) return 0;
+    cluster_bytes = sectors_per_cluster * SECTOR_SIZE;
+    if (!cluster_bytes || size > FAT32_WRITE_MAX_CLUSTERS * cluster_bytes)
+        return 0;
+    required = size ? (size + cluster_bytes - 1u) / cluster_bytes : 0u;
+
+    /* Locate a reusable root slot, reject duplicate directories and names. */
+    while (root >= 2u && root < cluster_count + 2u && steps++ < cluster_count &&
+           !slot_found) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster && !slot_found; ++s) {
+            u32 e;
+            u32 lba = cluster_lba(root) + s;
+            if (!read_rel(lba, sector)) return 0;
+            for (e = 0u; e < 16u; ++e) {
+                u8 *entry = &sector[e * ENTRY_SIZE];
+                int match = 1;
+                if (entry[0] == 0u) {
+                    slot_lba = volume_start + lba;
+                    slot_offset = e * ENTRY_SIZE;
+                    slot_found = 1;
+                    break;
+                }
+                if (entry[0] == 0xE5u) {
+                    if (!slot_found) {
+                        slot_lba = volume_start + lba;
+                        slot_offset = e * ENTRY_SIZE;
+                    }
+                    continue;
+                }
+                if (entry[11] == ATTR_LFN || (entry[11] & ATTR_VOLUME))
+                    continue;
+                for (i = 0u; i < 11u; ++i) {
+                    if (entry[i] != short_name[i]) { match = 0; break; }
+                }
+                if (match) {
+                    if (entry[11] & ATTR_DIR) return 0;
+                    slot_lba = volume_start + lba;
+                    slot_offset = e * ENTRY_SIZE;
+                    old_cluster = ((u32)rd16(&entry[20]) << 16) |
+                                  rd16(&entry[26]);
+                    old_size = rd32(&entry[28]);
+                    replacing = 1;
+                    slot_found = 1;
+                    break;
+                }
+            }
+        }
+        if (!slot_found) {
+            u32 next;
+            if (!next_cluster(root, &next) || next >= FAT_EOC) break;
+            root = next;
+        }
+    }
+    if (!slot_found) return 0;
+
+    /* Collect all free clusters before writing anything to the FAT. */
+    for (cl = 2u; cl < cluster_count + 2u && found < required; ++cl) {
+        u32 value;
+        if (!read_fat_entry32(cl, &value)) return 0;
+        if (value == 0u) write_clusters[found++] = cl;
+    }
+    if (found != required) return 0;
+
+    /* Write zero-padded file data to clusters not yet referenced by a FAT chain. */
+    for (i = 0u; i < required; ++i) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster; ++s) {
+            u32 n = size - data_offset;
+            u32 j, lba = cluster_lba(write_clusters[i]) + s;
+            if (n > SECTOR_SIZE) n = SECTOR_SIZE;
+            for (j = 0u; j < SECTOR_SIZE; ++j)
+                sector[j] = j < n ? data[data_offset + j] : 0u;
+            if (!read_rel(lba, sector)) return 0;
+            /* Restore data after the bounds-checked read into the shared buffer. */
+            for (j = 0u; j < SECTOR_SIZE; ++j)
+                sector[j] = j < n ? data[data_offset + j] : 0u;
+            if (!blockdev_write_sector(volume_start + lba, sector)) return 0;
+            data_offset += n;
+        }
+    }
+
+    /* Link each new cluster in every FAT copy. On failure, free the partial chain. */
+    for (i = 0u; i < required; ++i) {
+        u32 next = i + 1u < required ? write_clusters[i + 1u] : FAT_EOC;
+        if (!write_fat_entry32(write_clusters[i], next)) {
+            u32 rollback;
+            for (rollback = 0u; rollback <= i; ++rollback)
+                (void)write_fat_entry32(write_clusters[rollback], 0u);
+            return 0;
+        }
+    }
+
+    /* Publish the directory entry only after data and FAT metadata are ready. */
+    if (!blockdev_read_sector(slot_lba, sector)) {
+        for (i = 0u; i < required; ++i)
+            (void)write_fat_entry32(write_clusters[i], 0u);
+        return 0;
+    }
+    for (i = 0u; i < ENTRY_SIZE; ++i) sector[slot_offset + i] = 0u;
+    for (i = 0u; i < 11u; ++i) sector[slot_offset + i] = short_name[i];
+    sector[slot_offset + 11u] = 0x20u;
+    if (required) {
+        sector[slot_offset + 20u] = (u8)(write_clusters[0] >> 16);
+        sector[slot_offset + 21u] = (u8)(write_clusters[0] >> 24);
+        sector[slot_offset + 26u] = (u8)write_clusters[0];
+        sector[slot_offset + 27u] = (u8)(write_clusters[0] >> 8);
+    }
+    sector[slot_offset + 28u] = (u8)size;
+    sector[slot_offset + 29u] = (u8)(size >> 8);
+    sector[slot_offset + 30u] = (u8)(size >> 16);
+    sector[slot_offset + 31u] = (u8)(size >> 24);
+    if (!blockdev_write_sector(slot_lba, sector)) {
+        for (i = 0u; i < required; ++i)
+            (void)write_fat_entry32(write_clusters[i], 0u);
+        return 0;
+    }
+
+    /* Reclaim replaced content after commit; failure can leak clusters, not corrupt the new file. */
+    if (replacing && old_cluster >= 2u && old_cluster < cluster_count + 2u) {
+        cl = old_cluster;
+        steps = 0u;
+        while (steps++ < cluster_count && cl >= 2u && cl < cluster_count + 2u) {
+            u32 next;
+            if (!read_fat_entry32(cl, &next) ||
+                !write_fat_entry32(cl, 0u) || next >= FAT_EOC ||
+                next < 2u || next >= cluster_count + 2u) break;
+            cl = next;
+        }
+    }
+    (void)old_size;
+    return 1;
 }
