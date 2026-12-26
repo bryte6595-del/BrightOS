@@ -123,15 +123,17 @@ int fat32_mount(void) {
     reserved=rd16(&sector[14]); fats=sector[16]; sectors_per_cluster=sector[13];
     total16=rd16(&sector[19]); total_sectors=total16?total16:rd32(&sector[32]);
     sectors_per_fat=rd32(&sector[36]); root_cluster=rd32(&sector[44])&0x0FFFFFFFu;
-    if(!reserved || !fats || !sectors_per_fat || !total_sectors ||
-       total_sectors>volume_sectors || root_cluster<2u) return 0;
+    if(!reserved || !fats || fats>2u || !sectors_per_fat || !total_sectors ||
+       total_sectors>volume_sectors || root_cluster<2u ||
+       reserved>=total_sectors ||
+       sectors_per_fat>(total_sectors-reserved)/fats) return 0;
     fat_start=reserved; data_start=reserved+fats*sectors_per_fat;
     if(data_start>=total_sectors) return 0;
     data_sectors=total_sectors-data_start;
     cluster_count=data_sectors/sectors_per_cluster;
     if(cluster_count<65525u || cluster_count>=0x0FFFFFF5u) return 0;
-    entries=(sectors_per_fat*SECTOR_SIZE)/4u;
-    if(entries<cluster_count+2u || root_cluster>=cluster_count+2u) return 0;
+    if(sectors_per_fat < (cluster_count + 2u + 127u) / 128u ||
+       root_cluster>=cluster_count+2u) return 0;
     mounted=1; return 1;
 }
 int fat32_is_mounted(void) { return mounted; }
