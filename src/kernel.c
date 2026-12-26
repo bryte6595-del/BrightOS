@@ -193,10 +193,10 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
             serial_write("FAT16: volume mounted through block-device interface.\n");
             serial_write("BRIGHTOS_FAT16_OK\n");
         } else if (fat32_mount()) {
-            serial_write("FAT32: read-only volume mounted through block-device interface.\\n");
-            serial_write("BRIGHTOS_FAT32_OK\\n");
+            serial_write("FAT32: read-only volume mounted through block-device interface.\n");
+            serial_write("BRIGHTOS_FAT32_OK\n");
         } else {
-            serial_write("FAT: no supported FAT16 or FAT32 volume found.\\n");
+            serial_write("FAT: no supported FAT16 or FAT32 volume found.\n");
         }
     }
 
