@@ -1,7 +1,7 @@
 /*
  * BrightOS FAT32 filesystem.
- * Supports superfloppy/primary MBR volumes, 8.3 root entries and bounded
- * root-file create/replace operations through the shared block device.
+ * Supports superfloppy/primary MBR volumes, VFAT long-name listing/lookup,
+ * file reads and bounded 8.3 root-file create/replace operations.
  */
 #include "fat32.h"
 #include "blockdev.h"
