@@ -193,6 +193,15 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         serial_write("BRIGHTOS_ATA_UNAVAILABLE_CONTINUING\n");
     }
 
+    if (blockdev_is_present()) {
+        if (fat16_mount()) {
+            serial_write("FAT16: volume mounted through block-device interface.\\n");
+            serial_write("BRIGHTOS_FAT16_OK\\n");
+        } else {
+            serial_write("FAT16: no supported FAT16 volume found.\\n");
+        }
+    }
+
     if (!blockdev_self_test()) {
         serial_write("BRIGHTOS_BLOCKDEV_SELFTEST_FAILED\\n");
         serial_write("BRIGHTOS_BOOT_ERROR\\n");
