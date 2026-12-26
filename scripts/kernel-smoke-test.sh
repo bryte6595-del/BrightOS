@@ -216,7 +216,7 @@ no_pci_status=$?
 set -e
 
 cat "$NO_PCI_LOG"
-for marker in BRIGHTOS_PCI_UNAVAILABLE_CONTINUING BRIGHTOS_BOOT_OK; do
+for marker in BRIGHTOS_PCI_UNAVAILABLE_CONTINUING BRIGHTOS_ATA_UNAVAILABLE_CONTINUING BRIGHTOS_BOOT_OK; do
     if ! grep -q "$marker" "$NO_PCI_LOG"; then
         echo "ERROR: non-PCI compatibility boot did not report $marker" >&2
         cat build/qemu-no-pci-monitor.log >&2
