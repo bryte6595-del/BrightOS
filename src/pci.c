@@ -127,6 +127,11 @@ int pci_init(void)
     return function_count != 0u;
 }
 
+int pci_is_available(void)
+{
+    return initialized && function_count != 0u;
+}
+
 int pci_self_test(void)
 {
     if (!initialized || function_count == 0u) {
