@@ -36,7 +36,7 @@ Desktop keyboard shortcuts:
 
 ### Storage and shell
 
-- Primary-master ATA PIO storage with bounded polling, LBA28 sector reads and writes, and flush support.
+- Legacy ATA PIO discovery across primary/secondary channels and master/slave positions, using the first LBA-capable disk found; bounded polling, LBA28 sector reads and writes, and flush support.
 - Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
 - Root-file listing, reading, creation and replacement, plus empty root-directory creation and directory listing.
 - A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, and `clear`.
@@ -59,7 +59,7 @@ BrightOS is an early operating-system project, not yet a daily-use desktop repla
 
 - No network stack, Wi-Fi, web browser, or internet access.
 - USB support currently discovers PCI USB host controllers only. There is no USB device, keyboard, mouse, or mass-storage driver yet.
-- Storage currently supports the primary ATA master and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
+- Storage currently supports legacy IDE ATA devices through the first detected LBA-capable drive and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
 - The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
 - The process runtime is intentionally small: no dynamic linking, TLS, process arguments, or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
 - The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
