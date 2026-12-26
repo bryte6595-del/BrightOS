@@ -1,15 +1,16 @@
 # BrightOS device-driver architecture
 
 BrightOS keeps bus discovery separate from device drivers. The PCI layer enumerates
-functions and exposes bounded configuration-space lookup and command-register
-enable operations. A driver must match a device explicitly, validate its BARs,
+functions and exposes bounded configuration-space lookup, PCI BAR sizing for
+32-bit and 64-bit resources, and command-register enable operations. A driver must match a device explicitly, validate its BARs,
 enable only the resources it needs, and leave unsupported hardware untouched.
 
 ## Current driver coverage
 
 | Device class | Current implementation | Important limits |
 |---|---|---|
-| Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28, no AHCI/NVMe |
+| Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28; AHCI is detected but not driven yet |
+| AHCI storage | PCI class-code discovery and BAR resource sizing | No AHCI command engine or SATA block I/O yet |
 | Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
 | Keyboard | PS/2 set-1 input | No USB HID |
 | Pointer | PS/2 mouse | No USB HID |
@@ -60,7 +61,7 @@ A DHCP lease plus these local handlers is not yet general internet connectivity.
 
 ## Compatibility priorities
 
-The next engineering milestones are:
+The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface and counted in the PCI diagnostics; no AHCI register access or disk I/O is enabled yet.\n\n## Compatibility priorities\n\nThe next engineering milestones are:
 
 1. A PCI driver registry with explicit BAR sizing, resource ownership and safe
    device enable/disable operations.
