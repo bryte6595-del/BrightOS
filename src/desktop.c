@@ -4,6 +4,8 @@
 #include "keyboard.h"
 #include "fat16.h"
 #include "serial.h"
+#include "net.h"
+#include "ata.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
