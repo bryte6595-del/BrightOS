@@ -560,3 +560,13 @@ unsigned int net_received_frames(void)
 {
     return received_frames;
 }
+
+unsigned int net_arp_replies(void)
+{
+    return arp_replies;
+}
+
+unsigned int net_icmp_echo_replies(void)
+{
+    return icmp_echo_replies;
+}
