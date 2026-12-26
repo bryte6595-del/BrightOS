@@ -384,14 +384,13 @@ static void draw_window(void)
         text(x + 18u, y + 116u, "PROTOCOL SUPPORT",
              rgb(111u, 185u, 255u), body);
         text(x + 18u, y + 146u, net_stack_status(), white, body);
-        text(x + 18u, y + 190u, "RTL8139 10/100 ETHERNET",
+        text(x + 18u, y + 190u, "RTL8139 / INTEL E1000 ETHERNET",
              white, body);
         text(x + 18u, y + 222u, "POLLING MODE, NO IRQ DEPENDENCY",
              white, body);
         text(x + 18u, y + 248u, "IPv4 ADDRESS", rgb(111u, 185u, 255u), body);
         text(x + 18u, y + 270u, net_ipv4_address(), white, body);
         text(x + 18u, y + 298u, net_stack_status(),
-             rgb(183u, 199u, 220u), body);
              rgb(183u, 199u, 220u), body);
     }
 }
