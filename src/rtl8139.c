@@ -150,29 +150,38 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
     u32 i;
     u32 guard;
     u32 status;
+    u32 wire_length;
 
     if (!ready || frame == (const rtl_u8 *)0 ||
         length < 14u || length > 1514u) return 0;
     slot = tx_index;
-    for (i = 0u; i < length; ++i) tx_buffers[slot][i] = frame[i];
-
     guard = 1000000u;
-    while ((in32((u16)(io_base + 0x10u + slot * 4u)) & 0x2000u) == 0u &&
-           guard != 0u) --guard;
-    if (guard == 0u) return 0;
+    while (tx_busy[slot]) {
+        status = in32((u16)(io_base + 0x10u + slot * 4u));
+        if ((status & 0xC000u) != 0u) {
+            tx_busy[slot] = 0;
+            break;
+        }
+        if (--guard == 0u) return 0;
+    }
+
+    for (i = 0u; i < length; ++i) tx_buffers[slot][i] = frame[i];
+    wire_length = length < 60u ? 60u : length;
+    for (i = length; i < wire_length; ++i) tx_buffers[slot][i] = 0u;
 
     out32((u16)(io_base + 0x20u + slot * 4u),
           (u32)tx_buffers[slot]);
-    out32((u16)(io_base + 0x10u + slot * 4u), length);
+    out32((u16)(io_base + 0x10u + slot * 4u), wire_length);
+    tx_busy[slot] = 1;
     guard = 1000000u;
     do {
         status = in32((u16)(io_base + 0x10u + slot * 4u));
-        if ((status & 0x2000u) != 0u) break;
+        if ((status & 0xC000u) != 0u) break;
         --guard;
     } while (guard != 0u);
     if (guard == 0u || (status & 0x4000u) != 0u ||
         (status & 0x8000u) == 0u) return 0;
-
+    tx_busy[slot] = 0;
     tx_index = (slot + 1u) % TX_COUNT;
     return 1;
 }
@@ -180,7 +189,7 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
 int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
 {
     u32 guard = 100000u;
-    u16 command;
+    rtl_u8 command;
     u16 packet_status;
     u16 packet_size;
     u32 frame_length;
@@ -188,7 +197,7 @@ int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
     if (length != (rtl_u32 *)0) *length = 0u;
     if (!ready || frame == (rtl_u8 *)0 || length == (rtl_u32 *)0) return 0;
 
-    command = in16((u16)(io_base + 0x3Eu));
+    command = in8((u16)(io_base + 0x37u));
     if ((command & 1u) != 0u) return 0;
 
     packet_status = rx_read16(rx_offset);
@@ -212,7 +221,7 @@ int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
     rx_offset = (rx_offset + 4u + (u32)packet_size + 3u) & ~3u;
     rx_offset &= RX_RING_SIZE - 1u;
     out16((u16)(io_base + 0x38u), (u16)(rx_offset - 16u));
-    while ((in16((u16)(io_base + 0x3Eu)) & 1u) == 0u && guard != 0u) {
+    while ((in8((u16)(io_base + 0x37u)) & 1u) == 0u && guard != 0u) {
         --guard;
     }
     *length = frame_length;
