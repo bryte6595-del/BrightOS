@@ -21,6 +21,7 @@
 #include "brx.h"
 #include "graphics.h"
 #include "pci.h"
+#include "ahci.h"
 #include "desktop.h"
 #include "net.h"
 
@@ -149,6 +150,22 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         }
     } else {
         serial_write("BRIGHTOS_PCI_UNAVAILABLE_CONTINUING\n");
+    }
+
+    if (ahci_init()) {
+        serial_write("BRIGHTOS_AHCI_CONTROLLER_READY\n");
+        if (ahci_disk_present()) {
+            serial_write_hex("AHCI_PORT_INDEX=", ahci_port_index());
+            if (ahci_self_test()) {
+                serial_write("BRIGHTOS_AHCI_READ_OK\n");
+            } else {
+                serial_write("BRIGHTOS_AHCI_READ_SELFTEST_FAILED\n");
+            }
+        } else {
+            serial_write("BRIGHTOS_AHCI_NO_SATA_DISK\n");
+        }
+    } else {
+        serial_write("BRIGHTOS_AHCI_UNAVAILABLE_CONTINUING\n");
     }
 
     if (net_init()) {

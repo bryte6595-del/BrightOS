@@ -214,29 +214,35 @@ echo "QEMU primary-slave and secondary-master ATA discovery tests passed."
 
 # Q35 provides an Intel ICH9 AHCI controller. Verify class-code discovery
 # without starting the controller or issuing disk commands.
+# Q35 provides an Intel ICH9 AHCI controller. Attach the prepared
+# FAT16 test disk to its first SATA port and verify IDENTIFY plus sector-zero I/O.
 AHCI_LOG="build/qemu-ahci-discovery.log"
 set +e
 {
     sleep 5
     printf 'quit\n'
-} | timeout 12s qemu-system-i386 \
+} | timeout 15s qemu-system-i386 \
     -machine q35 -m 128M -display none \
+    -drive "if=none,id=ahcidisk,file=$DISK_PATH,format=raw" \
+    -device ide-hd,drive=ahcidisk,bus=ide.0 \
     -serial "file:$AHCI_LOG" -monitor stdio \
     -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-ahci-monitor.log 2>&1
 ahci_status=$?
 set -e
-if ! grep -q "BRIGHTOS_PCI_AHCI_CANDIDATE" "$AHCI_LOG" ||
+if ! grep -q "BRIGHTOS_AHCI_READY" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_AHCI_DISK_OK" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_AHCI_READ_OK" "$AHCI_LOG" ||
    ! grep -q "BRIGHTOS_BOOT_OK" "$AHCI_LOG"; then
-    echo "ERROR: Q35 AHCI controller discovery or kernel boot failed." >&2
+    echo "ERROR: Q35 AHCI controller, SATA IDENTIFY, or sector read test failed." >&2
     cat "$AHCI_LOG" >&2
     cat build/qemu-ahci-monitor.log >&2
     exit 1
 fi
 if [[ "$ahci_status" -ne 0 && "$ahci_status" -ne 124 ]]; then
-    echo "ERROR: AHCI discovery QEMU exited unexpectedly ($ahci_status)." >&2
+    echo "ERROR: AHCI QEMU exited unexpectedly ($ahci_status)." >&2
     exit 1
 fi
-echo "QEMU Q35 AHCI controller discovery test passed."
+echo "QEMU AHCI controller, SATA IDENTIFY, and sector read tests passed."
 
 # A non-PCI ISA PC is a useful compatibility probe: optional PCI discovery
 # must never prevent the generic x86 kernel from reaching its boot-ready state.

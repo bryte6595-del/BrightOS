@@ -11,7 +11,7 @@ enable only the resources it needs, and leave unsupported hardware untouched.
 | Device class | Current implementation | Important limits |
 |---|---|---|
 | Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28; AHCI is detected but not driven yet |
-| AHCI storage | PCI class-code discovery and BAR resource sizing | No AHCI command engine or SATA block I/O yet |
+| AHCI storage | PCI class-code discovery, uncached ABAR mapping, SATA IDENTIFY and bounded read-only LBA48 sector reads | No AHCI writes, NCQ, interrupts or multi-disk selection |
 | Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
 | Keyboard | PS/2 set-1 input | No USB HID |
 | Pointer | PS/2 mouse | No USB HID |
@@ -64,7 +64,7 @@ A DHCP lease plus these local handlers is not yet general internet connectivity.
 
 ## Compatibility priorities
 
-The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface and counted in the PCI diagnostics; no AHCI register access or disk I/O is enabled yet.
+The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface. The driver enables AHCI mode, maps the ABAR uncached, discovers an attached SATA device, issues IDENTIFY DEVICE and exposes bounded read-only LBA48 sector reads. The QEMU Q35 regression attaches a test disk and verifies sector-zero reads. AHCI writes, NCQ, interrupt handling and multi-disk selection remain disabled.
 
 The next engineering milestones are:
 
