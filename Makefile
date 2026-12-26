@@ -93,6 +93,9 @@ $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
 $(BUILD)/pci.o: src/pci.c src/pci.h src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/rtl8139.o: src/rtl8139.c src/rtl8139.h src/pci.h src/serial.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -124,7 +127,7 @@ $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/p
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/net.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/net.o
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ata.o $(BUILD)/fat16.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/net.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
