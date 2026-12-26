@@ -89,6 +89,22 @@ start:
     cmp eax, 0xFFFFFFFF
     jne failed
 
+    ; Read-only executable mappings must not be accepted as output buffers.
+    mov eax, 5
+    mov ebx, success_message
+    mov ecx, 512
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
+    mov eax, 6
+    mov ebx, filename
+    mov ecx, success_message
+    mov edx, 256
+    int 0x80
+    cmp eax, 0xFFFFFFFF
+    jne failed
+
     ; Invalid write source must be rejected before touching the filesystem.
     mov eax, 7
     mov ebx, filename
