@@ -122,14 +122,22 @@ int net_init(void)
     serial_write_dec("NET_PCI_CONTROLLERS=", controller_count);
     serial_write_dec("NET_RTL8139_CANDIDATES=", rtl8139_count);
     if (!protocol_test_passed) {
-        serial_write("BRIGHTOS_NET_PROTOCOL_SELFTEST_FAILED\n");
+        serial_write("BRIGHTOS_NET_PROTOCOL_SELFTEST_FAILED
+");
         return 0;
     }
-    serial_write("BRIGHTOS_NET_PROTOCOL_OK\n");
-    if (rtl8139_active) {\n        serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\\n");\n    }\n    if (controller_count == 0u) {
-        serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER\n");
+    serial_write("BRIGHTOS_NET_PROTOCOL_OK
+");
+    if (rtl8139_active) {
+        serial_write("BRIGHTOS_NET_DRIVER_ACTIVE\
+");
+    }
+    if (controller_count == 0u) {
+        serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER
+");
     } else {
-        serial_write("BRIGHTOS_NET_HARDWARE_DISCOVERED_DRIVER_PENDING\n");
+        serial_write("BRIGHTOS_NET_HARDWARE_DISCOVERED_DRIVER_PENDING
+");
     }
     return 1;
 }
@@ -148,7 +156,8 @@ const char *net_hardware_status(void)
 {
     if (!initialized) return "NOT INITIALIZED";
     if (controller_count == 0u) return "NO PCI NETWORK DEVICE";
-    if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";\n    if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
+    if (rtl8139_active) return "RTL8139 ETHERNET ACTIVE";
+    if (rtl8139_count != 0u) return "RTL8139 FOUND, INIT FAILED";
     return "NIC FOUND, DRIVER PENDING";
 }
 
