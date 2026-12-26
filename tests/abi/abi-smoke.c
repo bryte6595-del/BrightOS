@@ -1,5 +1,17 @@
 #include <brightos/syscall.h>
 
+_Static_assert(BRIGHTOS_ABI_VERSION == 0x00010000u,
+               "userspace ABI v1 number must remain stable");
+_Static_assert(BRIGHTOS_SYS_GET_TICKS == 0u &&
+               BRIGHTOS_SYS_YIELD == 1u &&
+               BRIGHTOS_SYS_EXIT == 2u &&
+               BRIGHTOS_SYS_WRITE == 3u &&
+               BRIGHTOS_SYS_GET_ABI == 4u &&
+               BRIGHTOS_SYS_FS_LIST_ROOT == 5u &&
+               BRIGHTOS_SYS_FS_READ_ROOT == 6u &&
+               BRIGHTOS_SYS_FS_WRITE_ROOT == 7u,
+               "userspace syscall numbers must remain stable");
+
 static void abi_header_compile_test(const char *message, const char *name,
                                     char *listing, void *file_buffer)
 {
