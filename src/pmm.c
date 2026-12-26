@@ -150,11 +150,11 @@ static void reserve_boot_string(u32 address)
 
     string = (const u8 *)address;
     for (length = 0u; length < 4096u; ++length) {
-        if (string[length] == 0u) {
-            reserve_pointer_range(address, length + 1u);
+        if (address > 0xFFFFFFFFu - length) {
             return;
         }
-        if (address > 0xFFFFFFFFu - length - 1u) {
+        if (string[length] == 0u) {
+            reserve_pointer_range(address, length + 1u);
             return;
         }
     }
