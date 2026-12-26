@@ -131,6 +131,12 @@ for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK B
         exit 1
     fi
 done
+if ! grep -q "ARP replies sent:" "$LOG_PATH" ||
+   ! grep -q "ICMP echo replies sent:" "$LOG_PATH"; then
+    echo "ERROR: network diagnostics omitted ARP/ICMP activity counters." >&2
+    exit 1
+fi
+
 if ! grep -q "BrightOS ELF user process OK" "$LOG_PATH"; then
     echo "ERROR: ELF user process did not print its success message" >&2
     exit 1
