@@ -31,7 +31,8 @@ Desktop keyboard shortcuts:
 - `1` through `9`: open a listed root file while File Manager is active.
 - `B`: return from the file viewer to the file list.
 - `T`: open the Terminal information window.
-- `S`: open the Settings information window.
+- `S`: open the live System Settings window.
+- `N`: open Network Status.
 - `X`: close the active window.
 - `Q`: leave the graphical desktop and enter the text shell.
 
