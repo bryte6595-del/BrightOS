@@ -39,8 +39,8 @@ Desktop keyboard shortcuts:
 ### Network foundation
 
 - PCI network-class discovery and a polling-mode RTL8139 10/100 Ethernet driver with PCI I/O BAR setup, bus mastering, DMA receive ring, transmit buffers and frame polling. A polling Intel 82540EM/e1000 driver is also included, using 32-bit MMIO and DMA descriptor rings. A minimal DHCP client can request and display an IPv4 lease.
-- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests.
-- Shell `net` diagnostics and a desktop Network Status window. DHCP discovery and lease acquisition are implemented; lease renewal, DNS resolution, general TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
+- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests. After DHCP configuration, BrightOS answers ARP requests for its own address and responds to valid, unfragmented ICMP echo requests (ping).
+- Shell `net` diagnostics and a desktop Network Status window. DHCP discovery and lease acquisition are implemented; ARP cache-based outbound resolution, lease renewal, DNS resolution, general TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
 
 ### Storage and shell
 
