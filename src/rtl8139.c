@@ -43,12 +43,6 @@ static rtl_u8 in8(u16 port)
     __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
-static u16 in16(u16 port)
-{
-    u16 value;
-    __asm__ volatile ("inw %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
-}
 static u32 in32(u16 port)
 {
     u32 value;
@@ -188,7 +182,6 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
 
 int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
 {
-    u32 guard = 100000u;
     rtl_u8 command;
     u16 packet_status;
     u16 packet_size;
@@ -221,9 +214,6 @@ int rtl8139_receive(rtl_u8 *frame, rtl_u32 capacity, rtl_u32 *length)
     rx_offset = (rx_offset + 4u + (u32)packet_size + 3u) & ~3u;
     rx_offset &= RX_RING_SIZE - 1u;
     out16((u16)(io_base + 0x38u), (u16)(rx_offset - 16u));
-    while ((in8((u16)(io_base + 0x37u)) & 1u) == 0u && guard != 0u) {
-        --guard;
-    }
     *length = frame_length;
     return 1;
 }
