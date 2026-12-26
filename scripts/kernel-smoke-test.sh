@@ -164,4 +164,38 @@ if [[ "$qemu_status" -ne 0 && "$qemu_status" -ne 124 ]]; then
     exit 1
 fi
 
+
+# A non-PCI ISA PC is a useful compatibility probe: optional PCI discovery
+# must never prevent the generic x86 kernel from reaching its boot-ready state.
+NO_PCI_LOG="build/qemu-no-pci.log"
+set +e
+{
+    sleep 5
+    printf 'quit\\n'
+} | timeout 12s qemu-system-i386 \\
+    -machine isapc -m 128M -display none \\
+    -serial "file:$NO_PCI_LOG" -monitor stdio \\
+    -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-no-pci-monitor.log 2>&1
+no_pci_status=$?
+set -e
+
+cat "$NO_PCI_LOG"
+for marker in BRIGHTOS_PCI_UNAVAILABLE_CONTINUING BRIGHTOS_BOOT_OK; do
+    if ! grep -q "$marker" "$NO_PCI_LOG"; then
+        echo "ERROR: non-PCI compatibility boot did not report $marker" >&2
+        cat build/qemu-no-pci-monitor.log >&2
+        exit 1
+    fi
+done
+if grep -q "BRIGHTOS_BOOT_ERROR\\|BRIGHTOS_EXCEPTION" "$NO_PCI_LOG"; then
+    echo "ERROR: non-PCI compatibility boot reported a fatal error." >&2
+    exit 1
+fi
+if [[ "$no_pci_status" -ne 0 && "$no_pci_status" -ne 124 ]]; then
+    echo "ERROR: non-PCI QEMU exited unexpectedly (status: $no_pci_status)." >&2
+    exit 1
+fi
+
+echo "QEMU non-PCI ISA compatibility boot test passed."
+
 echo "QEMU direct Multiboot kernel boot, storage, shell, scheduler, and BRX smoke tests passed."
