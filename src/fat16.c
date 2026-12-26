@@ -4,7 +4,7 @@
  */
 
 #include "fat16.h"
-#include "ata.h"
+#include "blockdev.h"
 #include "serial.h"
 
 typedef unsigned char u8;
@@ -162,7 +162,7 @@ static int read_fat_entry(u32 cluster, u16 *next_cluster)
     u32 fat_sector = reserved_sectors + fat_sector_index;
 
     if (fat_sector_index >= sectors_per_fat || fat_sector >= total_sectors ||
-        !ata_read_sector(volume_start_lba + fat_sector, sector_buffer)) {
+        !blockdev_read_sector(volume_start_lba + fat_sector, sector_buffer)) {
         return 0;
     }
 
@@ -180,8 +180,8 @@ int fat16_mount(void)
 
     mounted = 0;
     volume_start_lba = 0u;
-    volume_sector_count = ata_sector_count();
-    if (!ata_is_present() || !ata_read_sector(0u, sector_buffer)) {
+    volume_sector_count = blockdev_sector_count();
+    if (!blockdev_is_present() || !blockdev_read_sector(0u, sector_buffer)) {
         return 0;
     }
 
@@ -209,12 +209,12 @@ int fat16_mount(void)
 
             if ((type != 0x04u && type != 0x06u && type != 0x0Eu) ||
                 start == 0u || count == 0u ||
-                start > ata_sector_count() ||
-                count > ata_sector_count() - start) {
+                start > blockdev_sector_count() ||
+                count > blockdev_sector_count() - start) {
                 continue;
             }
 
-            if (ata_read_sector(start, sector_buffer) &&
+            if (blockdev_read_sector(start, sector_buffer) &&
                 bpb_header_valid(sector_buffer)) {
                 volume_start_lba = start;
                 volume_sector_count = count;
@@ -297,7 +297,7 @@ int fat16_list_root(char *output, fat16_u32 capacity)
     for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(volume_start_lba + first_root_sector + sector_index,
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector + sector_index,
                               sector_buffer)) {
             return -1;
         }
@@ -352,7 +352,7 @@ int fat16_find_root(const char *name, fat16_file_t *file)
     for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(volume_start_lba + first_root_sector + sector_index,
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector + sector_index,
                               sector_buffer)) {
             return -1;
         }
@@ -410,13 +410,13 @@ static int write_fat_entry(u32 cluster, u16 value)
         u32 absolute_lba = volume_start_lba + relative_lba;
 
         if (relative_lba >= total_sectors ||
-            !ata_read_sector(absolute_lba, sector_buffer)) {
+            !blockdev_read_sector(absolute_lba, sector_buffer)) {
             return 0;
         }
 
         sector_buffer[entry_offset] = (u8)(value & 0xFFu);
         sector_buffer[entry_offset + 1u] = (u8)(value >> 8);
-        if (!ata_write_sector(absolute_lba, sector_buffer)) {
+        if (!blockdev_write_sector(absolute_lba, sector_buffer)) {
             return 0;
         }
     }
@@ -472,7 +472,7 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
          ++sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(volume_start_lba + first_root_sector +
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector +
                              sector_index, sector_buffer)) {
             return 0;
         }
@@ -594,7 +594,7 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
             for (byte_index = 0u; byte_index < copy_count; ++byte_index) {
                 sector_buffer[byte_index] = data[data_offset + byte_index];
             }
-            if (!ata_write_sector(volume_start_lba + lba, sector_buffer)) {
+            if (!blockdev_write_sector(volume_start_lba + lba, sector_buffer)) {
                 return 0;
             }
             data_offset += copy_count;
@@ -616,7 +616,7 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
     }
 
     /* Publish the directory entry last so partial data is not visible. */
-    if (!ata_read_sector(slot_lba, sector_buffer)) {
+    if (!blockdev_read_sector(slot_lba, sector_buffer)) {
         for (index = 0u; index < required_clusters; ++index) {
             (void)write_fat_entry(write_clusters[index], 0u);
         }
@@ -639,7 +639,7 @@ int fat16_write_root_file(const char *name, const fat16_u8 *data,
     sector_buffer[slot_offset + 30u] = (u8)((size >> 16) & 0xFFu);
     sector_buffer[slot_offset + 31u] = (u8)((size >> 24) & 0xFFu);
 
-    if (!ata_write_sector(slot_lba, sector_buffer)) {
+    if (!blockdev_write_sector(slot_lba, sector_buffer)) {
         for (index = 0u; index < required_clusters; ++index) {
             (void)write_fat_entry(write_clusters[index], 0u);
         }
@@ -710,7 +710,7 @@ int fat16_create_root_directory(const char *name)
          ++slot_sector_index) {
         u32 entry_index;
 
-        if (!ata_read_sector(volume_start_lba + first_root_sector +
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector +
                              slot_sector_index, sector_buffer)) {
             serial_write("FAT16_MKDIR_FAIL_ROOT_READ\n");
             return 0;
@@ -809,7 +809,7 @@ int fat16_create_root_directory(const char *name)
             }
 
             if (lba >= total_sectors ||
-                !ata_write_sector(volume_start_lba + lba, sector_buffer)) {
+                !blockdev_write_sector(volume_start_lba + lba, sector_buffer)) {
                 serial_write("FAT16_MKDIR_FAIL_CLUSTER_WRITE\n");
                 return 0;
             }
@@ -821,7 +821,7 @@ int fat16_create_root_directory(const char *name)
         (void)write_fat_entry(new_cluster, 0u);
         return 0;
     }
-    if (!ata_read_sector(slot_lba, sector_buffer)) {
+    if (!blockdev_read_sector(slot_lba, sector_buffer)) {
         serial_write("FAT16_MKDIR_FAIL_ROOT_REREAD\n");
         (void)write_fat_entry(new_cluster, 0u);
         return 0;
@@ -837,7 +837,7 @@ int fat16_create_root_directory(const char *name)
     sector_buffer[slot_offset + 26u] = (u8)(new_cluster & 0xFFu);
     sector_buffer[slot_offset + 27u] = (u8)(new_cluster >> 8);
 
-    if (!ata_write_sector(slot_lba, sector_buffer)) {
+    if (!blockdev_write_sector(slot_lba, sector_buffer)) {
         serial_write("FAT16_MKDIR_FAIL_ROOT_WRITE\n");
         (void)write_fat_entry(new_cluster, 0u);
         return 0;
@@ -868,7 +868,7 @@ int fat16_list_directory(const char *name, char *output, fat16_u32 capacity)
          root_sector_index < root_dir_sectors && !found;
          ++root_sector_index) {
         u32 entry_index;
-        if (!ata_read_sector(volume_start_lba + first_root_sector +
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector +
                              root_sector_index, sector_buffer)) {
             return -1;
         }
@@ -924,7 +924,7 @@ int fat16_list_directory(const char *name, char *output, fat16_u32 capacity)
                       sector_in_cluster;
 
             if (lba >= total_sectors ||
-                !ata_read_sector(volume_start_lba + lba, sector_buffer)) {
+                !blockdev_read_sector(volume_start_lba + lba, sector_buffer)) {
                 return -1;
             }
 
@@ -1024,7 +1024,7 @@ int fat16_read_file(const fat16_file_t *file, fat16_u8 *buffer,
             u32 index;
 
             if (lba >= total_sectors ||
-                !ata_read_sector(volume_start_lba + lba, sector_buffer)) {
+                !blockdev_read_sector(volume_start_lba + lba, sector_buffer)) {
                 return 0;
             }
 
