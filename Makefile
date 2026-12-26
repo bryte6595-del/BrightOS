@@ -5,6 +5,7 @@ LD = ld
 NASM = nasm
 GRUB_FILE = grub-file
 GRUB_MKRESCUE = grub-mkrescue
+OBJCOPY = objcopy
 
 BUILD := build
 ISO_ROOT := $(BUILD)/iso
@@ -24,7 +25,7 @@ LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 all: kernel verify
 
 tools:
-	@set -eu; for tool in gcc ld nasm grub-file readelf nm python3; do \
+	@set -eu; for tool in gcc ld nasm grub-file readelf nm objcopy python3; do \
 		command -v "$$tool" >/dev/null 2>&1 || { echo "ERROR: missing kernel build tool: $$tool" >&2; exit 1; }; \
 	done
 	@echo "Kernel toolchain check passed."
@@ -137,6 +138,8 @@ $(ISO): verify grub/grub.cfg
 	rm -rf $(ISO_ROOT)
 	mkdir -p $(ISO_ROOT)/boot/grub
 	cp $(KERNEL) $(ISO_ROOT)/boot/brightos.elf
+	$(OBJCOPY) --strip-debug $(ISO_ROOT)/boot/brightos.elf
+	@$(GRUB_FILE) --is-x86-multiboot $(ISO_ROOT)/boot/brightos.elf || { echo "ERROR: staged release kernel lost its Multiboot header." >&2; exit 1; }
 	cp grub/grub.cfg $(ISO_ROOT)/boot/grub/grub.cfg
 	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_ROOT)
 	@test -s $(ISO) || { echo "ERROR: ISO was not created or is empty." >&2; exit 1; }
