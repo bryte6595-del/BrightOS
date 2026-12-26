@@ -295,7 +295,7 @@ static void arp_process(const u8 *frame, u32 length)
     for (i = 0u; i < 6u; ++i) {
         reply[i] = arp[8u + i];
         reply[6u + i] = mac[i];
-        reply[22u + i] = arp[8u + i];
+        reply[32u + i] = arp[8u + i];
     }
     write_be16(reply + 12u, 0x0806u);
     write_be16(reply + 14u, 1u);
