@@ -254,6 +254,50 @@ int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
 }
 
 
+
+int pci_find_class(pci_u32 class_code, pci_u32 subclass,
+                   pci_u32 programming_interface, pci_u32 index,
+                   pci_device_t *result)
+{
+    u32 bus;
+    u32 dev;
+    u32 function;
+    u32 matches = 0u;
+
+    if (!initialized || result == (pci_device_t *)0 ||
+        class_code > 0xFFu || subclass > 0xFFu ||
+        programming_interface > 0xFFu) return 0;
+
+    for (bus = 0u; bus < 256u; ++bus) {
+        for (dev = 0u; dev < 32u; ++dev) {
+            for (function = 0u; function < 8u; ++function) {
+                u32 id = pci_read32((u8)bus, (u8)dev, (u8)function, 0u);
+                u32 class_register;
+                if ((id & 0xFFFFu) == 0xFFFFu) continue;
+                class_register = pci_read32((u8)bus, (u8)dev,
+                                             (u8)function, 0x08u);
+                if ((class_register >> 24) != class_code ||
+                    ((class_register >> 16) & 0xFFu) != subclass ||
+                    ((class_register >> 8) & 0xFFu) !=
+                        programming_interface) continue;
+                if (matches++ != index) continue;
+
+                result->bus = bus;
+                result->device = dev;
+                result->function = function;
+                result->vendor_id = id & 0xFFFFu;
+                result->device_id = id >> 16;
+                result->bar0 = pci_read32((u8)bus, (u8)dev,
+                                          (u8)function, 0x10u);
+                result->irq_line = pci_read32((u8)bus, (u8)dev,
+                                              (u8)function, 0x3Cu) & 0xFFu;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int pci_get_bar(const pci_device_t *device, pci_u32 index,
                 pci_bar_t *result)
 {
