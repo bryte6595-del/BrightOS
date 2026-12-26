@@ -1,6 +1,7 @@
 /*
- * BrightOS primary-master ATA PIO driver.
- * LBA28 single-sector read/write, polling mode, bounded waits, 512-byte sectors.
+ * BrightOS legacy ATA PIO driver.
+ * Probes both IDE channels and master/slave devices, then uses the first
+ * LBA-capable ATA disk found. LBA28 single-sector I/O, bounded polling.
  */
 
 #include "ata.h"
@@ -10,16 +11,20 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
-#define ATA_DATA       0x1F0u
-#define ATA_ERROR      0x1F1u
-#define ATA_SECTOR_CNT 0x1F2u
-#define ATA_LBA_LOW    0x1F3u
-#define ATA_LBA_MID    0x1F4u
-#define ATA_LBA_HIGH   0x1F5u
-#define ATA_DRIVE      0x1F6u
-#define ATA_STATUS     0x1F7u
-#define ATA_COMMAND    0x1F7u
-#define ATA_ALT_STATUS 0x3F6u
+#define ATA_REG_DATA       0u
+#define ATA_REG_ERROR      1u
+#define ATA_REG_SECTOR_CNT 2u
+#define ATA_REG_LBA_LOW    3u
+#define ATA_REG_LBA_MID    4u
+#define ATA_REG_LBA_HIGH   5u
+#define ATA_REG_DRIVE      6u
+#define ATA_REG_STATUS     7u
+#define ATA_REG_COMMAND    7u
+
+#define ATA_PRIMARY_BASE   0x1F0u
+#define ATA_SECONDARY_BASE 0x170u
+#define ATA_PRIMARY_CTRL   0x3F6u
+#define ATA_SECONDARY_CTRL 0x376u
 
 #define ATA_CMD_IDENTIFY 0xECu
 #define ATA_CMD_READ     0x20u
@@ -34,6 +39,9 @@ typedef unsigned int u32;
 
 static int drive_present;
 static u32 drive_sectors;
+static u16 io_base;
+static u16 control_port;
+static u8 drive_select;
 
 static void outb(u16 port, u8 value)
 {
@@ -61,10 +69,10 @@ static u16 inw(u16 port)
 
 static void io_delay(void)
 {
-    (void)inb(ATA_ALT_STATUS);
-    (void)inb(ATA_ALT_STATUS);
-    (void)inb(ATA_ALT_STATUS);
-    (void)inb(ATA_ALT_STATUS);
+    (void)inb(control_port);
+    (void)inb(control_port);
+    (void)inb(control_port);
+    (void)inb(control_port);
 }
 
 static int wait_not_busy(void)
@@ -72,7 +80,7 @@ static int wait_not_busy(void)
     u32 count;
 
     for (count = 0u; count < ATA_WAIT_LIMIT; ++count) {
-        u8 status = inb(ATA_STATUS);
+        u8 status = inb(io_base + ATA_REG_STATUS);
         if (status == 0u || status == 0xFFu) {
             return 0;
         }
@@ -89,7 +97,7 @@ static int wait_data_ready(void)
     u32 count;
 
     for (count = 0u; count < ATA_WAIT_LIMIT; ++count) {
-        u8 status = inb(ATA_STATUS);
+        u8 status = inb(io_base + ATA_REG_STATUS);
 
         if (status == 0u || status == 0xFFu ||
             (status & (ATA_STATUS_ERR | ATA_STATUS_DF)) != 0u) {
@@ -105,31 +113,28 @@ static int wait_data_ready(void)
     return 0;
 }
 
-
-int ata_init(void)
+static int identify_selected_drive(u32 *sector_count)
 {
     u16 identify[256];
     u32 index;
+    u32 sectors;
     u8 status;
 
-    drive_present = 0;
-    drive_sectors = 0u;
+    outb(io_base + ATA_REG_SECTOR_CNT, 0u);
+    outb(io_base + ATA_REG_LBA_LOW, 0u);
+    outb(io_base + ATA_REG_LBA_MID, 0u);
+    outb(io_base + ATA_REG_LBA_HIGH, 0u);
+    outb(io_base + ATA_REG_COMMAND, ATA_CMD_IDENTIFY);
 
-    outb(ATA_DRIVE, 0xA0u);
-    io_delay();
-    outb(ATA_SECTOR_CNT, 0u);
-    outb(ATA_LBA_LOW, 0u);
-    outb(ATA_LBA_MID, 0u);
-    outb(ATA_LBA_HIGH, 0u);
-    outb(ATA_COMMAND, ATA_CMD_IDENTIFY);
-
-    status = inb(ATA_STATUS);
+    status = inb(io_base + ATA_REG_STATUS);
     if (status == 0u || status == 0xFFu || !wait_not_busy()) {
         return 0;
     }
 
-    if (inb(ATA_LBA_MID) != 0u || inb(ATA_LBA_HIGH) != 0u) {
-        return 0; /* ATAPI or a non-ATA device. */
+    /* ATAPI devices have a non-zero signature in these two registers. */
+    if (inb(io_base + ATA_REG_LBA_MID) != 0u ||
+        inb(io_base + ATA_REG_LBA_HIGH) != 0u) {
+        return 0;
     }
 
     if (!wait_data_ready()) {
@@ -137,16 +142,68 @@ int ata_init(void)
     }
 
     for (index = 0u; index < 256u; ++index) {
-        identify[index] = inw(ATA_DATA);
+        identify[index] = inw(io_base + ATA_REG_DATA);
     }
 
-    drive_sectors = (u32)identify[60] | ((u32)identify[61] << 16);
-    if (drive_sectors == 0u) {
+    if ((identify[49] & 0x0200u) == 0u) {
+        return 0; /* The current block layer requires LBA addressing. */
+    }
+
+    sectors = (u32)identify[60] | ((u32)identify[61] << 16);
+    if (sectors == 0u) {
         return 0;
     }
+    if (sectors > ATA_LBA28_MAX + 1u) {
+        sectors = ATA_LBA28_MAX + 1u;
+    }
 
-    drive_present = 1;
+    *sector_count = sectors;
     return 1;
+}
+
+int ata_init(void)
+{
+    static const u16 channel_bases[2] = {
+        ATA_PRIMARY_BASE, ATA_SECONDARY_BASE
+    };
+    static const u16 control_bases[2] = {
+        ATA_PRIMARY_CTRL, ATA_SECONDARY_CTRL
+    };
+    u32 channel;
+    u32 unit;
+
+    drive_present = 0;
+    drive_sectors = 0u;
+    io_base = ATA_PRIMARY_BASE;
+    control_port = ATA_PRIMARY_CTRL;
+    drive_select = 0xE0u;
+
+    for (channel = 0u; channel < 2u; ++channel) {
+        for (unit = 0u; unit < 2u; ++unit) {
+            io_base = channel_bases[channel];
+            control_port = control_bases[channel];
+            drive_select = (u8)(0xE0u | (unit << 4));
+
+            outb(io_base + ATA_REG_DRIVE,
+                 (u8)(0xA0u | (unit << 4)));
+            io_delay();
+
+            if (identify_selected_drive(&drive_sectors)) {
+                drive_present = 1;
+                serial_write("ATA_DEVICE=");
+                if (channel == 0u) {
+                    serial_write(unit == 0u ? "PRIMARY_MASTER\n" :
+                                              "PRIMARY_SLAVE\n");
+                } else {
+                    serial_write(unit == 0u ? "SECONDARY_MASTER\n" :
+                                              "SECONDARY_SLAVE\n");
+                }
+                return 1;
+            }
+        }
+    }
+
+    return 0;
 }
 
 int ata_is_present(void)
@@ -172,20 +229,21 @@ int ata_read_sector(ata_u32 lba, ata_u8 *buffer)
         return 0;
     }
 
-    outb(ATA_DRIVE, (u8)(0xE0u | ((lba >> 24) & 0x0Fu)));
+    outb(io_base + ATA_REG_DRIVE,
+         (u8)(drive_select | ((lba >> 24) & 0x0Fu)));
     io_delay();
-    outb(ATA_SECTOR_CNT, 1u);
-    outb(ATA_LBA_LOW, (u8)(lba & 0xFFu));
-    outb(ATA_LBA_MID, (u8)((lba >> 8) & 0xFFu));
-    outb(ATA_LBA_HIGH, (u8)((lba >> 16) & 0xFFu));
-    outb(ATA_COMMAND, ATA_CMD_READ);
+    outb(io_base + ATA_REG_SECTOR_CNT, 1u);
+    outb(io_base + ATA_REG_LBA_LOW, (u8)(lba & 0xFFu));
+    outb(io_base + ATA_REG_LBA_MID, (u8)((lba >> 8) & 0xFFu));
+    outb(io_base + ATA_REG_LBA_HIGH, (u8)((lba >> 16) & 0xFFu));
+    outb(io_base + ATA_REG_COMMAND, ATA_CMD_READ);
 
     if (!wait_data_ready()) {
         return 0;
     }
 
     for (index = 0u; index < 256u; ++index) {
-        u16 word = inw(ATA_DATA);
+        u16 word = inw(io_base + ATA_REG_DATA);
         buffer[index * 2u] = (u8)(word & 0xFFu);
         buffer[index * 2u + 1u] = (u8)(word >> 8);
     }
@@ -204,48 +262,55 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
 
     if (!wait_not_busy()) {
         serial_write("ATA_WRITE_STAGE=pre-command-busy\n");
-        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
+        serial_write_hex("ATA_WRITE_STATUS=",
+                         inb(io_base + ATA_REG_STATUS));
         return 0;
     }
 
-    outb(ATA_DRIVE, (u8)(0xE0u | ((lba >> 24) & 0x0Fu)));
+    outb(io_base + ATA_REG_DRIVE,
+         (u8)(drive_select | ((lba >> 24) & 0x0Fu)));
     io_delay();
-    outb(ATA_SECTOR_CNT, 1u);
-    outb(ATA_LBA_LOW, (u8)(lba & 0xFFu));
-    outb(ATA_LBA_MID, (u8)((lba >> 8) & 0xFFu));
-    outb(ATA_LBA_HIGH, (u8)((lba >> 16) & 0xFFu));
-    outb(ATA_COMMAND, ATA_CMD_WRITE);
+    outb(io_base + ATA_REG_SECTOR_CNT, 1u);
+    outb(io_base + ATA_REG_LBA_LOW, (u8)(lba & 0xFFu));
+    outb(io_base + ATA_REG_LBA_MID, (u8)((lba >> 8) & 0xFFu));
+    outb(io_base + ATA_REG_LBA_HIGH, (u8)((lba >> 16) & 0xFFu));
+    outb(io_base + ATA_REG_COMMAND, ATA_CMD_WRITE);
 
     if (!wait_data_ready()) {
         serial_write("ATA_WRITE_STAGE=data-not-ready\n");
-        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
-        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
+        serial_write_hex("ATA_WRITE_STATUS=",
+                         inb(io_base + ATA_REG_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=",
+                         inb(io_base + ATA_REG_ERROR));
         return 0;
     }
 
     for (index = 0u; index < 256u; ++index) {
         u16 word = (u16)buffer[index * 2u] |
                    ((u16)buffer[index * 2u + 1u] << 8);
-        outw(ATA_DATA, word);
+        outw(io_base + ATA_REG_DATA, word);
     }
 
     /*
-     * QEMU's legacy IDE controller reports the completed PIO transfer with
-     * BSY clear. Do not require DRQ to clear here: the strict check rejects
-     * a write that the previously validated controller path completes.
+     * Legacy IDE controllers may report the completed PIO transfer with
+     * BSY clear while DRQ remains set. Wait for completion, not DRQ clearing.
      */
     if (!wait_not_busy()) {
         serial_write("ATA_WRITE_STAGE=post-data-busy\n");
-        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
-        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
+        serial_write_hex("ATA_WRITE_STATUS=",
+                         inb(io_base + ATA_REG_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=",
+                         inb(io_base + ATA_REG_ERROR));
         return 0;
     }
 
-    outb(ATA_COMMAND, ATA_CMD_FLUSH);
+    outb(io_base + ATA_REG_COMMAND, ATA_CMD_FLUSH);
     if (!wait_not_busy()) {
         serial_write("ATA_WRITE_STAGE=flush\n");
-        serial_write_hex("ATA_WRITE_STATUS=", inb(ATA_STATUS));
-        serial_write_hex("ATA_WRITE_ERROR=", inb(ATA_ERROR));
+        serial_write_hex("ATA_WRITE_STATUS=",
+                         inb(io_base + ATA_REG_STATUS));
+        serial_write_hex("ATA_WRITE_ERROR=",
+                         inb(io_base + ATA_REG_ERROR));
         return 0;
     }
     serial_write("ATA_WRITE_STAGE=complete\n");
