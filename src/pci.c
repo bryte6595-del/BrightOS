@@ -14,21 +14,6 @@ typedef unsigned int u32;
 
 #define PCI_CONFIG_ADDRESS 0xCF8u
 #define PCI_CONFIG_DATA 0xCFCu
-#define PCI_MAX_FUNCTIONS 128u
-
-struct pci_function {
-    u8 bus;
-    u8 device;
-    u8 function;
-    u8 class_code;
-    u8 subclass;
-    u8 programming_interface;
-    u8 header_type;
-    u16 vendor_id;
-    u16 device_id;
-};
-
-static struct pci_function functions[PCI_MAX_FUNCTIONS];
 static u32 function_count;
 static u32 usb_controller_count;
 static int initialized;
@@ -66,12 +51,9 @@ static void pci_record(u8 bus, u8 device, u8 function)
 {
     u32 id;
     u32 class_register;
-    u32 header_register;
-    struct pci_function *entry;
-
-    if (function_count >= PCI_MAX_FUNCTIONS) {
-        return;
-    }
+    u8 class_code;
+    u8 subclass;
+    u8 programming_interface;
 
     id = pci_read32(bus, device, function, 0x00u);
     if ((id & 0xFFFFu) == 0xFFFFu) {
@@ -79,31 +61,23 @@ static void pci_record(u8 bus, u8 device, u8 function)
     }
 
     class_register = pci_read32(bus, device, function, 0x08u);
-    header_register = pci_read32(bus, device, function, 0x0Cu);
-    entry = &functions[function_count++];
+    class_code = (u8)(class_register >> 24);
+    subclass = (u8)(class_register >> 16);
+    programming_interface = (u8)(class_register >> 8);
+    ++function_count;
 
-    entry->bus = bus;
-    entry->device = device;
-    entry->function = function;
-    entry->vendor_id = (u16)(id & 0xFFFFu);
-    entry->device_id = (u16)(id >> 16);
-    entry->class_code = (u8)(class_register >> 24);
-    entry->subclass = (u8)(class_register >> 16);
-    entry->programming_interface = (u8)(class_register >> 8);
-    entry->header_type = (u8)(header_register >> 16);
-
-    if (entry->class_code == 0x0Cu && entry->subclass == 0x03u) {
+    if (class_code == 0x0Cu && subclass == 0x03u) {
         ++usb_controller_count;
         serial_write("BRIGHTOS_USB_CONTROLLER_DETECTED ");
         serial_write_hex("BDF=", ((u32)bus << 16) |
                                   ((u32)device << 8) | function);
-        if (entry->programming_interface == 0x00u) {
+        if (programming_interface == 0x00u) {
             serial_write("USB_CONTROLLER=UHCI\n");
-        } else if (entry->programming_interface == 0x10u) {
+        } else if (programming_interface == 0x10u) {
             serial_write("USB_CONTROLLER=OHCI\n");
-        } else if (entry->programming_interface == 0x20u) {
+        } else if (programming_interface == 0x20u) {
             serial_write("USB_CONTROLLER=EHCI\n");
-        } else if (entry->programming_interface == 0x30u) {
+        } else if (programming_interface == 0x30u) {
             serial_write("USB_CONTROLLER=xHCI\n");
         } else {
             serial_write("USB_CONTROLLER=unknown\n");
