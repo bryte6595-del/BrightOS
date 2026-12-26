@@ -75,7 +75,7 @@ $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 $(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h src/mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h src/fat16.h src/syscall.h | $(BUILD)
+$(BUILD)/syscall.o: src/syscall.c src/syscall.h include/brightos/abi.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h src/fat16.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/console.o: src/console.c src/console.h src/graphics.h | $(BUILD)
