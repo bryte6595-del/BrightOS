@@ -13,6 +13,7 @@ const char *net_dns_address(void);
 const char *net_hardware_status(void);
 const char *net_stack_status(void);
 int net_send_frame(const unsigned char *frame, unsigned int length);
+int net_dns_resolve(const char *hostname, unsigned char result[4]);
 void net_poll(void);
 unsigned int net_received_frames(void);
 unsigned int net_arp_replies(void);
