@@ -105,6 +105,7 @@ static void release_dma(void)
 int e1000_init(void)
 {
     pci_device_t device;
+    pci_bar_t mmio;
     u32 bar;
     u32 guard;
     u32 i;
@@ -113,12 +114,17 @@ int e1000_init(void)
 
     ready = 0;
     if (!pci_find_device(E1000_VENDOR, E1000_DEVICE, 0u, &device)) return 0;
-    bar = device.bar0;
-    if ((bar & 1u) != 0u || (bar & 6u) != 0u) {
+    if (!pci_get_bar(&device, 0u, &mmio) || mmio.is_io ||
+        mmio.size < 0x5408u || mmio.base > 0xFFFFA000u) {
+        serial_write("E1000: BAR0 is missing or too small for MMIO registers.\\n");
+        return 0;
+    }
+    bar = (u32)mmio.base;
+    if ((bar & 15u) != 0u || mmio.is_64) {
         serial_write("E1000: BAR0 is not a 32-bit MMIO region.\n");
         return 0;
     }
-    mmio_base = bar & 0xFFFFFFF0u;
+    mmio_base = bar;
     if (mmio_base < 0x10000000u ||
         mmio_base > 0xFFFFA000u) return 0;
     if (!pci_enable_device(&device, 0, 1, 1)) {
