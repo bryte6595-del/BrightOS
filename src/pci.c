@@ -72,9 +72,11 @@ static void pci_record(u8 bus, u8 device, u8 function)
         ++network_controller_count;
         if ((id & 0xFFFFu) == 0x10ECu && (id >> 16) == 0x8139u) {
             ++rtl8139_count;
-            serial_write("BRIGHTOS_PCI_RTL8139_CANDIDATE\n");
+            serial_write("BRIGHTOS_PCI_RTL8139_CANDIDATE
+");
         }
-        serial_write("BRIGHTOS_PCI_NETWORK_CLASS_DEVICE\n");
+        serial_write("BRIGHTOS_PCI_NETWORK_CLASS_DEVICE
+");
     }
 
     if (class_code == 0x0Cu && subclass == 0x03u) {
@@ -83,15 +85,20 @@ static void pci_record(u8 bus, u8 device, u8 function)
         serial_write_hex("BDF=", ((u32)bus << 16) |
                                   ((u32)device << 8) | function);
         if (programming_interface == 0x00u) {
-            serial_write("USB_CONTROLLER=UHCI\n");
+            serial_write("USB_CONTROLLER=UHCI
+");
         } else if (programming_interface == 0x10u) {
-            serial_write("USB_CONTROLLER=OHCI\n");
+            serial_write("USB_CONTROLLER=OHCI
+");
         } else if (programming_interface == 0x20u) {
-            serial_write("USB_CONTROLLER=EHCI\n");
+            serial_write("USB_CONTROLLER=EHCI
+");
         } else if (programming_interface == 0x30u) {
-            serial_write("USB_CONTROLLER=xHCI\n");
+            serial_write("USB_CONTROLLER=xHCI
+");
         } else {
-            serial_write("USB_CONTROLLER=unknown\n");
+            serial_write("USB_CONTROLLER=unknown
+");
         }
     }
 
@@ -100,7 +107,8 @@ static void pci_record(u8 bus, u8 device, u8 function)
                               ((u32)device << 8) | function);
     serial_write_hex(" ID=", id);
     serial_write_hex(" CLASS=", class_register >> 8);
-    serial_write("\n");
+    serial_write("
+");
 }
 
 int pci_init(void)
@@ -164,4 +172,13 @@ pci_u32 pci_usb_controller_count(void)
 {
     return initialized ? usb_controller_count : 0u;
 }
-\npci_u32 pci_network_controller_count(void)\n{\n    return initialized ? network_controller_count : 0u;\n}\n\npci_u32 pci_rtl8139_count(void)\n{\n    return initialized ? rtl8139_count : 0u;\n}\n
+
+pci_u32 pci_network_controller_count(void)
+{
+    return initialized ? network_controller_count : 0u;
+}
+
+pci_u32 pci_rtl8139_count(void)
+{
+    return initialized ? rtl8139_count : 0u;
+}
