@@ -77,7 +77,7 @@ Passing QEMU tests is useful evidence, not proof that every physical machine wil
 
 ## Hardware compatibility
 
-BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite now includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) for the supported baseline and current limitations.
+BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite now includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) for the supported baseline and current limitations. See [the device-driver architecture](docs/DRIVERS.md) for current driver coverage and the next hardware milestones.
 
 ## Project principles
 
