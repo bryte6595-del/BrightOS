@@ -32,7 +32,16 @@ static u32 pci_in32(u16 port)
     return value;
 }
 
-static void pci_write16(u8 bus, u8 device, u8 function, u8 offset, u16 value)\n{\n    u32 address = 0x80000000u | ((u32)bus << 16) |\n                  ((u32)device << 11) | ((u32)function << 8) |\n                  ((u32)offset & 0xFCu);\n    pci_out32(PCI_CONFIG_ADDRESS, address);\n    __asm__ volatile (\"outw %0, %1\" : : \"a\"(value),\"Nd\"((u16)(PCI_CONFIG_DATA + (offset & 2u))));\n}\n\nstatic u32 pci_read32(u8 bus, u8 device, u8 function, u8 offset)
+static void pci_write16(u8 bus, u8 device, u8 function, u8 offset, u16 value)
+{
+    u32 address = 0x80000000u | ((u32)bus << 16) |
+                  ((u32)device << 11) | ((u32)function << 8) |
+                  ((u32)offset & 0xFCu);
+    pci_out32(PCI_CONFIG_ADDRESS, address);
+    __asm__ volatile (\"outw %0, %1\" : : \"a\"(value),\"Nd\"((u16)(PCI_CONFIG_DATA + (offset & 2u))));
+}
+
+static u32 pci_read32(u8 bus, u8 device, u8 function, u8 offset)
 {
     u32 address = 0x80000000u |
                   ((u32)bus << 16) |
