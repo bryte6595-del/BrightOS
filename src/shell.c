@@ -202,119 +202,15 @@ static void shell_execute(const char *command)
             }
 
             serial_write("FAT16_TEST_STAGE=write\n");
-            if (!fat16_write_root_file("BIGTEST.BIN", fs_write_buffer,
-                                       8193u)) {
-                serial_write("FAT16_TEST_FAIL=write\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\n");
-                return;
-            }
-
-            serial_write("FAT16_TEST_STAGE=find\n");
-            if (fat16_find_root("BIGTEST.BIN", &test_file) != 1) {
-                serial_write("FAT16_TEST_FAIL=find\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\n");
-                return;
-            }
-
-            serial_write("FAT16_TEST_STAGE=size\n");
-            if (test_file.size != 8193u) {
-                serial_write("FAT16_TEST_FAIL=size\n");
-                serial_write_dec("FAT16_TEST_FILE_SIZE=", test_file.size);
-                serial_write("\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\n");
-                return;
-            }
-
-            serial_write("FAT16_TEST_STAGE=read\n");
-            if (!fat16_read_file(&test_file, fs_read_buffer,
-                                 sizeof(fs_read_buffer), &bytes_read)) {
-                serial_write("FAT16_TEST_FAIL=read\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\n");
-                return;
-            }
-
-            serial_write("FAT16_TEST_STAGE=bytes-read\n");
-            if (bytes_read != 8193u) {
-                serial_write("FAT16_TEST_FAIL=bytes-read\n");
-                serial_write_dec("FAT16_TEST_BYTES_READ=", bytes_read);
-                serial_write("\n");
-                shell_write("FAT16 multi-cluster write/read test failed.\n");
-                return;
-            }
-
-            for (index = 0u; index < 8193u; ++index) {
-                if (fs_write_buffer[index] != fs_read_buffer[index]) {
-                    shell_write("FAT16 multi-cluster data mismatch.\n");
-                    return;
-                }
-            }
-
-            shell_write("FAT16 multi-cluster write/read verification passed.\n");
-            serial_write("BRIGHTOS_FAT16_MULTI_CLUSTER_OK\n");
-        }
-    } else if (string_equal(command, "disk")) {
-        if (ata_is_present()) {
-            shell_write("Primary ATA disk detected.\n");
-            shell_write_dec("Sectors: ", ata_sector_count());
-            shell_write(fat16_is_mounted() ?
-                        "FAT16 root filesystem mounted (root-file creation enabled).\n" :
-                        "No supported FAT16 volume mounted.\n");
+            if (!(fat16_is_mounted() ?
+              fat16_write_root_file(filename, (const u8 *)data, data_length) :
+              fat32_write_root_file(filename, (const u8 *)data, data_length))) {
+            shell_write("File creation failed (invalid name, no space, or write error).\\n");
         } else {
-            shell_write("No primary ATA disk detected.\n");
-        }
-    } else if (string_equal(command, "ls")) {
-        int count = fat16_is_mounted() ? fat16_list_root(directory_buffer, sizeof(directory_buffer)) : fat32_list_root(directory_buffer, sizeof(directory_buffer));
-        if (count < 0) {
-            shell_write("No mounted FAT16/FAT32 root directory or read error.\n");
-        } else {
-            shell_write(directory_buffer);
-            serial_write("BRIGHTOS_SHELL_LS_OK\n");
-        }
-    } else if (string_starts_with(command, "ls ") && command[3] != '\0') {
-        int count = fat16_list_directory(command + 3, directory_buffer,
-                                         sizeof(directory_buffer));
-        if (count < 0) {
-            shell_write("Directory not found or read error.\n");
-        } else {
-            shell_write(directory_buffer);
-            serial_write("BRIGHTOS_SHELL_LS_DIR_OK\n");
-        }
-    } else if (string_starts_with(command, "mkdir ") && command[6] != '\0') {
-        if (fat16_create_root_directory(command + 6)) {
-            shell_write("Directory created.\n");
-            serial_write("BRIGHTOS_FAT16_MKDIR_OK\n");
-        } else {
-            shell_write("Directory creation failed (invalid name, duplicate, or no space).\n");
-        }
-    } else if (string_starts_with(command, "write ") && command[6] != '\0') {
-        char filename[13];
-        const char *data;
-        u32 name_length = 0u;
-        u32 data_length = 0u;
-
-        while (command[6u + name_length] != '\0' &&
-               command[6u + name_length] != ' ' && name_length < 12u) {
-            filename[name_length] = command[6u + name_length];
-            ++name_length;
-        }
-
-        if (name_length == 0u ||
-            command[6u + name_length] != ' ') {
-            shell_write("Usage: write NAME TEXT (8.3 filename).\n");
-            return;
-        }
-
-        filename[name_length] = '\0';
-        data = command + 7u + name_length;
-        while (data[data_length] != '\0') {
-            ++data_length;
-        }
-
-        if (!fat16_write_root_file(filename, (const u8 *)data, data_length)) {
-            shell_write("File creation failed (read-only media, invalid name, or no space).\n");
-        } else {
-            shell_write("File created.\n");
-            serial_write("BRIGHTOS_FAT16_WRITE_OK\n");
+            shell_write("File created.\\n");
+            serial_write(fat16_is_mounted() ?
+                         "BRIGHTOS_FAT16_WRITE_OK\\n" :
+                         "BRIGHTOS_FAT32_WRITE_OK\\n");
         }
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
         fat16_file_t file;
