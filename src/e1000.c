@@ -57,8 +57,8 @@ struct e1000_tx_desc {
 } __attribute__((packed));
 
 static u32 mmio_base;
-static struct e1000_rx_desc *rx_desc;
-static struct e1000_tx_desc *tx_desc;
+static volatile struct e1000_rx_desc *rx_desc;
+static volatile struct e1000_tx_desc *tx_desc;
 static dma_buffer_t rx_ring_dma;
 static dma_buffer_t tx_ring_dma;
 static dma_buffer_t rx_buffers_dma;
@@ -98,8 +98,8 @@ static void release_dma(void)
     dma_free(&rx_buffers_dma);
     dma_free(&tx_ring_dma);
     dma_free(&rx_ring_dma);
-    rx_desc = (struct e1000_rx_desc *)0;
-    tx_desc = (struct e1000_tx_desc *)0;
+    rx_desc = (volatile struct e1000_rx_desc *)0;
+    tx_desc = (volatile struct e1000_tx_desc *)0;
 }
 
 int e1000_init(void)
@@ -149,8 +149,8 @@ int e1000_init(void)
         return 0;
     }
 
-    rx_desc = (struct e1000_rx_desc *)rx_ring_dma.virtual_address;
-    tx_desc = (struct e1000_tx_desc *)tx_ring_dma.virtual_address;
+    rx_desc = (volatile struct e1000_rx_desc *)rx_ring_dma.virtual_address;
+    tx_desc = (volatile struct e1000_tx_desc *)tx_ring_dma.virtual_address;
     for (i = 0u; i < RX_COUNT; ++i) {
         rx_desc[i].address_low =
             rx_buffers_dma.physical_address + i * RX_BUFFER_SIZE;
@@ -248,7 +248,7 @@ int e1000_send(const e1000_u8 *frame, e1000_u32 length)
 
 int e1000_receive(e1000_u8 *frame, e1000_u32 capacity, e1000_u32 *length)
 {
-    struct e1000_rx_desc *descriptor;
+    volatile struct e1000_rx_desc *descriptor;
     e1000_u8 *buffer;
     u32 frame_length;
     u32 i;
