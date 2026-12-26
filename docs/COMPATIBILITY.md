@@ -23,7 +23,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 | Keyboard | PS/2 keyboard | USB HID not implemented |
 | Pointer | PS/2 mouse | USB HID not implemented |
 | PCI | Mechanism #1 enumeration | PCI is optional; non-PCI boot is tested separately |
-| Storage | Legacy ATA PIO across primary/secondary master/slave positions, FAT16 | No AHCI, NVMe, USB mass storage, FAT32 or NTFS |
+| Storage | Legacy ATA PIO with FAT16; AHCI SATA IDENTIFY and read-only LBA48 sector reads | AHCI not integrated with FAT16 and has no writes; no NVMe, USB mass storage, FAT32 or NTFS |
 | Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP; ARP replies; ICMP echo replies | No ARP cache-based outbound resolution, DNS, general TCP/UDP sockets, Wi-Fi or browser |
 
 ## Test strategy
@@ -43,6 +43,7 @@ A passing emulator test is not a physical hardware certification. A machine shou
 
 - Finish a non-PCI boot test and add explicit framebuffer fallback coverage.
 - Add safe PCI class-based controller inventory without enabling device bus mastering prematurely.
-- Implement storage controller abstraction before adding AHCI, NVMe or USB mass storage.
+- Integrate the verified AHCI read path and legacy ATA behind one block-device interface before adding AHCI writes, NVMe or USB mass storage.
+- Add FAT32 on top of that block-device interface.
 - Add USB host-controller and HID support as separate stages.
 - Add network-device abstraction before individual Ethernet drivers and the network stack.
