@@ -3,7 +3,7 @@
 typedef unsigned char fat32_u8;
 typedef unsigned int fat32_u32;
 typedef struct fat32_file {
-    char name[13];
+    char name[256];
     fat32_u32 size;
     fat32_u32 first_cluster;
 } fat32_file_t;
