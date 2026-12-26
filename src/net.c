@@ -556,30 +556,51 @@ unsigned int net_e1000_count(void)
     return initialized ? e1000_count : 0u;
 }
 
-const char *net_ipv4_address(void)
+static const char *format_ipv4(const u8 address[4])
 {
     u32 i;
-    if (dhcp_state != 3u) return "DHCP PENDING";
-    {
-        u32 pos = 0u;
-        for (i = 0u; i < 4u; ++i) {
-            u32 n = ipv4_address[i];
-            u32 divisor = 100u;
-            int started = 0;
-            while (divisor != 0u) {
-                u32 digit = n / divisor;
-                if (digit != 0u || started || divisor == 1u) {
-                    ipv4_text[pos++] = (char)('0' + digit);
-                    started = 1;
-                }
-                n %= divisor;
-                divisor /= 10u;
+    u32 pos = 0u;
+    for (i = 0u; i < 4u; ++i) {
+        u32 n = address[i];
+        u32 divisor = 100u;
+        int started = 0;
+        while (divisor != 0u) {
+            u32 digit = n / divisor;
+            if (digit != 0u || started || divisor == 1u) {
+                ipv4_text[pos++] = (char)('0' + digit);
+                started = 1;
             }
-            if (i != 3u) ipv4_text[pos++] = '.';
+            n %= divisor;
+            divisor /= 10u;
         }
-        ipv4_text[pos] = '\0';
+        if (i != 3u) ipv4_text[pos++] = '.';
     }
+    ipv4_text[pos] = '\0';
     return ipv4_text;
+}
+
+const char *net_ipv4_address(void)
+{
+    if (dhcp_state != 3u) return "DHCP PENDING";
+    return format_ipv4(ipv4_address);
+}
+
+const char *net_subnet_mask(void)
+{
+    if (dhcp_state != 3u) return "DHCP PENDING";
+    return format_ipv4(subnet_mask);
+}
+
+const char *net_gateway_address(void)
+{
+    if (dhcp_state != 3u) return "DHCP PENDING";
+    return format_ipv4(gateway_address);
+}
+
+const char *net_dns_address(void)
+{
+    if (dhcp_state != 3u) return "DHCP PENDING";
+    return format_ipv4(dns_address);
 }
 
 const char *net_hardware_status(void)
