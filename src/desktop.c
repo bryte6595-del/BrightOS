@@ -363,32 +363,13 @@ static void draw_window(void)
     }
 }
 
-static void draw_pointer(void)
-{
-    u32 white = rgb(255u, 255u, 255u);
-    u32 dark = rgb(8u, 13u, 22u);
-    graphics_line(pointer_x, pointer_y, pointer_x, pointer_y + 15u, dark);
-    graphics_line(pointer_x, pointer_y, pointer_x + 10u, pointer_y + 10u, dark);
-    graphics_line(pointer_x + 10u, pointer_y + 10u,
-                  pointer_x + 6u, pointer_y + 11u, dark);
-    graphics_line(pointer_x + 6u, pointer_y + 11u,
-                  pointer_x + 10u, pointer_y + 19u, dark);
-    graphics_line(pointer_x + 10u, pointer_y + 19u,
-                  pointer_x + 6u, pointer_y + 20u, dark);
-    graphics_line(pointer_x + 6u, pointer_y + 20u,
-                  pointer_x + 2u, pointer_y + 12u, dark);
-    graphics_line(pointer_x + 2u, pointer_y + 12u,
-                  pointer_x, pointer_y + 15u, dark);
-    graphics_line(pointer_x, pointer_y, pointer_x, pointer_y + 14u, white);
-    graphics_line(pointer_x, pointer_y, pointer_x + 9u, pointer_y + 9u, white);
-}
-
 static void redraw(void)
 {
+    graphics_cursor_reset();
     draw_background();
     draw_desktop_icons();
     if (active_app != APP_NONE) draw_window();
-    if (mouse_available) draw_pointer();
+    if (mouse_available) graphics_cursor_update(pointer_x, pointer_y);
 }
 
 static void open_app(int app)
@@ -445,6 +426,8 @@ void desktop_run(void)
 {
     mouse_event_t event;
     int mouse_result;
+    int ui_changed;
+    int pointer_moved;
 
     screen_w = graphics_width();
     screen_h = graphics_height();
@@ -463,24 +446,29 @@ void desktop_run(void)
 
     for (;;) {
         int key = keyboard_getchar();
+        ui_changed = 0;
+        pointer_moved = 0;
         if (key == 'q' || key == 'Q') return;
         if (key == 'f' || key == 'F') {
             open_app(APP_FILES);
+            ui_changed = 1;
             serial_write("BRIGHTOS_DESKTOP_FILES_OPENED\n");
         }
         if (active_app == APP_FILES && !file_view_active &&
             key >= '1' && key <= '9') {
             serial_write("BRIGHTOS_DESKTOP_FILE_SELECT\n");
             open_root_file((u32)(key - '1'));
+            ui_changed = 1;
         } else if (active_app == APP_FILES && file_view_active &&
                    (key == 'b' || key == 'B')) {
             file_view_active = 0;
             file_view_error = 0;
+            ui_changed = 1;
             serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
         }
-        if (key == 't' || key == 'T') open_app(APP_TERMINAL);
-        if (key == 's' || key == 'S') open_app(APP_SETTINGS);
-        if (key == 'x' || key == 'X') active_app = APP_NONE;
+        if (key == 't' || key == 'T') { open_app(APP_TERMINAL); ui_changed = 1; }
+        if (key == 's' || key == 'S') { open_app(APP_SETTINGS); ui_changed = 1; }
+        if (key == 'x' || key == 'X') { active_app = APP_NONE; ui_changed = 1; }
 
         mouse_result = 0;
         if (mouse_available) {
@@ -494,10 +482,16 @@ void desktop_run(void)
                 if (next_y < 34) next_y = 34;
                 if (next_x >= (int)screen_w) next_x = (int)screen_w - 1;
                 if (next_y >= (int)screen_h) next_y = (int)screen_h - 1;
+                if ((u32)next_x != pointer_x || (u32)next_y != pointer_y) {
+                    pointer_moved = 1;
+                }
                 pointer_x = (u32)next_x;
                 pointer_y = (u32)next_y;
 
-                if (!was_down && is_down) click_at();
+                if (!was_down && is_down) {
+                    click_at();
+                    ui_changed = 1;
+                }
                 if (dragging && is_down) {
                     int nx = (int)pointer_x - drag_offset_x;
                     int ny = (int)pointer_y - drag_offset_y;
@@ -507,8 +501,11 @@ void desktop_run(void)
                         nx = (int)screen_w - (int)window_w;
                     if (ny + (int)window_h > (int)screen_h - 58)
                         ny = (int)screen_h - 58 - (int)window_h;
-                    window_x = (u32)nx;
-                    window_y = (u32)ny;
+                    if ((u32)nx != window_x || (u32)ny != window_y) {
+                        window_x = (u32)nx;
+                        window_y = (u32)ny;
+                        ui_changed = 1;
+                    }
                 }
                 if (was_down && !is_down) dragging = 0;
                 previous_buttons = event.buttons;
@@ -516,7 +513,11 @@ void desktop_run(void)
             }
         }
 
-        if (key >= 0 || mouse_result) redraw();
+        if (ui_changed) {
+            redraw();
+        } else if (pointer_moved && mouse_available) {
+            graphics_cursor_update(pointer_x, pointer_y);
+        }
         if (key < 0 && !mouse_result) {
             __asm__ volatile ("hlt");
         }
