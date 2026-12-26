@@ -105,7 +105,7 @@ $(BUILD)/rtl8139.o: src/rtl8139.c src/rtl8139.h src/pci.h src/serial.h src/dma.h
 $(BUILD)/e1000.o: src/e1000.c src/e1000.h src/pci.h src/serial.h src/dma.h src/paging.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e1000.h | $(BUILD)
+$(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e1000.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
