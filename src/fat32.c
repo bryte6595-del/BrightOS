@@ -326,7 +326,7 @@ static int make_lfn_alias32(const char *name, u8 output[11], u32 *name_length)
     if (!name || !name[0] || !name_length) return 0;
     while (name[length]) {
         char ch = name[length];
-        if (length >= 12u || ch < 0x20 || ch > 0x7Eu ||
+        if (length >= 12u || (u8)ch < 0x20u || (u8)ch > 0x7Eu ||
             ch == '"' || ch == '*' || ch == '/' || ch == ':' ||
             ch == '<' || ch == '>' || ch == '?' || ch == '\\' ||
             ch == '|') return 0;
@@ -503,9 +503,6 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         return 0;
     }
     if (long_name_write) {
-        static const u8 name_offsets[13] = {
-            1u, 3u, 5u, 14u, 16u, 18u, 20u, 22u, 24u, 28u, 30u, 0u, 0u
-        };
         u8 *lfn = &sector[slot_offset];
         u32 j;
         for (j = 0u; j < ENTRY_SIZE; ++j) lfn[j] = 0u;
@@ -524,7 +521,6 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
             lfn[offset] = (u8)codepoint;
             lfn[offset + 1u] = (u8)(codepoint >> 8);
         }
-        (void)name_offsets;
         slot_offset += ENTRY_SIZE;
     }
     for (i = 0u; i < ENTRY_SIZE; ++i) sector[slot_offset + i] = 0u;
