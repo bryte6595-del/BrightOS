@@ -17,22 +17,32 @@ typedef unsigned char u8;
 static int user_range(u32 address, u32 length, int writable)
 {
     int space_id = tasking_current_space_id();
-    u32 index;
+    u32 checked = 0u;
 
     if (space_id < 0 || address < USER_ADDRESS_MIN ||
         address > 0xFFFFFFFFu - length) {
         return 0;
     }
 
-    for (index = 0u; index < length; ++index) {
+    /*
+     * Mapping permissions are page-granular. Check once per page rather
+     * than once per byte, so a 4 KiB transfer needs at most two lookups.
+     */
+    while (checked < length) {
+        u32 current = address + checked;
+        u32 page_remaining = 4096u - (current & 0xFFFu);
         u32 flags;
-        if (!paging_space_query(space_id, address + index,
-                                (u32 *)0, &flags) ||
+
+        if (!paging_space_query(space_id, current, (u32 *)0, &flags) ||
             (flags & (PAGING_FLAG_PRESENT | PAGING_FLAG_USER)) !=
                 (PAGING_FLAG_PRESENT | PAGING_FLAG_USER) ||
             (writable && (flags & PAGING_FLAG_WRITABLE) == 0u)) {
             return 0;
         }
+        if (page_remaining > length - checked) {
+            page_remaining = length - checked;
+        }
+        checked += page_remaining;
     }
     return 1;
 }
