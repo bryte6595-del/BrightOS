@@ -323,7 +323,7 @@ static void draw_window(void)
                   rgb(145u, 55u, 65u));
     text(x + 12u, y + 10u,
          active_app == APP_FILES ? "FILE MANAGER" :
-         active_app == APP_TERMINAL ? "TERMINAL" : "SYSTEM SETTINGS",
+         active_app == APP_TERMINAL ? "TERMINAL" :\n         active_app == APP_NETWORK ? "NETWORK STATUS" : "SYSTEM SETTINGS",
          white, title);
     text(x + window_w - 23u, y + 11u, "X",
          white, rgb(145u, 55u, 65u));
@@ -484,6 +484,7 @@ void desktop_run(void)
             serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
         }
         if (key == 't' || key == 'T') { open_app(APP_TERMINAL); ui_changed = 1; }
+        if (key == 'n' || key == 'N') { open_app(APP_NETWORK); ui_changed = 1; }
         if (key == 's' || key == 'S') { open_app(APP_SETTINGS); ui_changed = 1; }
         if (key == 'x' || key == 'X') { active_app = APP_NONE; ui_changed = 1; }
 
