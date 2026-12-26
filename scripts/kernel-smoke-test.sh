@@ -212,6 +212,32 @@ run_ata_position_test 1 PRIMARY_SLAVE
 run_ata_position_test 2 SECONDARY_MASTER
 echo "QEMU primary-slave and secondary-master ATA discovery tests passed."
 
+# Q35 provides an Intel ICH9 AHCI controller. Verify class-code discovery
+# without starting the controller or issuing disk commands.
+AHCI_LOG="build/qemu-ahci-discovery.log"
+set +e
+{
+    sleep 5
+    printf 'quit\\n'
+} | timeout 12s qemu-system-i386 \\
+    -machine q35 -m 128M -display none \\
+    -serial "file:$AHCI_LOG" -monitor stdio \\
+    -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-ahci-monitor.log 2>&1
+ahci_status=$?
+set -e
+if ! grep -q "BRIGHTOS_PCI_AHCI_CANDIDATE" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_BOOT_OK" "$AHCI_LOG"; then
+    echo "ERROR: Q35 AHCI controller discovery or kernel boot failed." >&2
+    cat "$AHCI_LOG" >&2
+    cat build/qemu-ahci-monitor.log >&2
+    exit 1
+fi
+if [[ "$ahci_status" -ne 0 && "$ahci_status" -ne 124 ]]; then
+    echo "ERROR: AHCI discovery QEMU exited unexpectedly ($ahci_status)." >&2
+    exit 1
+fi
+echo "QEMU Q35 AHCI controller discovery test passed."
+
 # A non-PCI ISA PC is a useful compatibility probe: optional PCI discovery
 # must never prevent the generic x86 kernel from reaching its boot-ready state.
 NO_PCI_LOG="build/qemu-no-pci.log"
