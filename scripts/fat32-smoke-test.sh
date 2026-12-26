@@ -34,6 +34,10 @@ set +e
     sleep 1
     for key in c a t spc n e w f i l e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
+    for key in w r i t e spc b r i g h t o s l o n g spc l o n g w r i t e p a s s e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
+    for key in c a t spc b r i g h t o s l o n g ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
     for key in f a t 3 2 t e s t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
     sleep 5
     for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
@@ -46,7 +50,7 @@ set +e
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "long filename" "$LOG_PATH" || {
@@ -54,6 +58,9 @@ grep -q "long filename" "$LOG_PATH" || {
 }
 grep -q "Long filename read test passed." "$LOG_PATH" || {
     echo "ERROR: FAT32 long-filename lookup/read failed." >&2; exit 1;
+}
+grep -q "longwritepassed" "$LOG_PATH" || {
+    echo "ERROR: FAT32 long-name creation/readback did not preserve contents." >&2; exit 1;
 }
 grep -q "helloworld" "$LOG_PATH" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
@@ -64,4 +71,4 @@ grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
 if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
     echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
 fi
-echo "QEMU FAT32 mount, long-filename listing/read, root-file write and multi-cluster replacement test passed."
+echo "QEMU FAT32 mount, long-filename listing/read/write, root-file write and multi-cluster replacement test passed."
