@@ -330,7 +330,7 @@ static void icmp_process(const u8 *frame, u32 length)
     if ((ip[0] >> 4) != 4u || header_length < 20u ||
         header_length > 60u || total_length < header_length + 8u ||
         total_length > length - 14u || ip[9] != 1u ||
-        (read_be16(ip + 6u) & 0x1FFFu) != 0u ||
+        (read_be16(ip + 6u) & 0x3FFFu) != 0u ||
         ip[16] != ipv4_address[0] || ip[17] != ipv4_address[1] ||
         ip[18] != ipv4_address[2] || ip[19] != ipv4_address[3]) return;
 
