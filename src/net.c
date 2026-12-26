@@ -1,6 +1,6 @@
 /*
- * BrightOS Ethernet frame layer.
- * Device-independent validation and polling for supported NIC drivers.
+ * BrightOS Ethernet and basic DHCP client.
+ * Supports RTL8139 and Intel 82540EM polling drivers.
  */
 #include "net.h"
 #include "pci.h"
@@ -23,10 +23,41 @@ static int rtl8139_active;
 static int e1000_active;
 static int active_driver;
 static u8 receive_buffer[1600];
+static u8 ipv4_address[4];
+static u8 subnet_mask[4];
+static u8 gateway_address[4];
+static u8 dns_address[4];
+static u8 offered_address[4];
+static u8 dhcp_server[4];
+static u32 dhcp_state;
+static char ipv4_text[16];
+
+#define DHCP_XID 0x42524947u
+#define DHCP_COOKIE 0x63825363u
 
 static u16 read_be16(const u8 *p)
 {
     return (u16)(((u16)p[0] << 8) | p[1]);
+}
+
+static u32 read_be32(const u8 *p)
+{
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) |
+           ((u32)p[2] << 8) | p[3];
+}
+
+static void write_be16(u8 *p, u16 value)
+{
+    p[0] = (u8)(value >> 8);
+    p[1] = (u8)value;
+}
+
+static void write_be32(u8 *p, u32 value)
+{
+    p[0] = (u8)(value >> 24);
+    p[1] = (u8)(value >> 16);
+    p[2] = (u8)(value >> 8);
+    p[3] = (u8)value;
 }
 
 static u16 checksum(const u8 *data, u32 length)
@@ -72,6 +103,176 @@ static int ethernet_validate(const u8 *frame, u32 length)
     return 0;
 }
 
+static const u8 *active_mac(void)
+{
+    if (active_driver == 1) return rtl8139_mac_address();
+    if (active_driver == 2) return e1000_mac_address();
+    return (const u8 *)0;
+}
+
+static int dhcp_send(u8 message_type)
+{
+    u8 frame[14u + 20u + 8u + 300u];
+    u8 *ip = frame + 14u;
+    u8 *udp = ip + 20u;
+    u8 *bootp = udp + 8u;
+    u8 *options = bootp + 240u;
+    const u8 *mac = active_mac();
+    u32 option_length = 0u;
+    u32 dhcp_length;
+    u32 ip_length;
+    u32 i;
+    u16 ip_sum;
+
+    if (mac == (const u8 *)0 || active_driver == 0) return 0;
+    for (i = 0u; i < 6u; ++i) {
+        frame[i] = 0xFFu;
+        frame[6u + i] = mac[i];
+    }
+    write_be16(frame + 12u, 0x0800u);
+
+    bootp[0] = 1u;
+    bootp[1] = 1u;
+    bootp[2] = 6u;
+    write_be32(bootp + 4u, DHCP_XID);
+    bootp[10] = 0x80u;
+    for (i = 0u; i < 6u; ++i) bootp[28u + i] = mac[i];
+    write_be32(bootp + 236u, DHCP_COOKIE);
+
+    options[option_length++] = 53u;
+    options[option_length++] = 1u;
+    options[option_length++] = message_type;
+    if (message_type == 3u) {
+        options[option_length++] = 50u;
+        options[option_length++] = 4u;
+        for (i = 0u; i < 4u; ++i) {
+            options[option_length++] = offered_address[i];
+        }
+        options[option_length++] = 54u;
+        options[option_length++] = 4u;
+        for (i = 0u; i < 4u; ++i) {
+            options[option_length++] = dhcp_server[i];
+        }
+    }
+    options[option_length++] = 55u;
+    options[option_length++] = 4u;
+    options[option_length++] = 1u;
+    options[option_length++] = 3u;
+    options[option_length++] = 6u;
+    options[option_length++] = 51u;
+    options[option_length++] = 255u;
+    dhcp_length = 240u + option_length;
+    while (dhcp_length < 300u) {
+        options[option_length++] = 0u;
+        ++dhcp_length;
+    }
+
+    for (i = 0u; i < 20u; ++i) ip[i] = 0u;
+    ip[0] = 0x45u;
+    write_be16(ip + 2u, (u16)(20u + 8u + dhcp_length));
+    write_be16(ip + 4u, (u16)DHCP_XID);
+    write_be16(ip + 6u, 0x4000u);
+    ip[8] = 64u;
+    ip[9] = 17u;
+    ip[16] = 255u; ip[17] = 255u; ip[18] = 255u; ip[19] = 255u;
+    ip_sum = checksum(ip, 20u);
+    write_be16(ip + 10u, ip_sum);
+
+    write_be16(udp, 68u);
+    write_be16(udp + 2u, 67u);
+    write_be16(udp + 4u, (u16)(8u + dhcp_length));
+    write_be16(udp + 6u, 0u);
+    ip_length = 14u + 20u + 8u + dhcp_length;
+    return net_send_frame(frame, ip_length);
+}
+
+static void copy_ipv4(u8 *destination, const u8 *source)
+{
+    u32 i;
+    for (i = 0u; i < 4u; ++i) destination[i] = source[i];
+}
+
+static void dhcp_process(const u8 *frame, u32 length)
+{
+    const u8 *ip;
+    const u8 *udp;
+    const u8 *bootp;
+    const u8 *options;
+    u32 ip_header;
+    u32 ip_total;
+    u32 udp_length;
+    u32 dhcp_length;
+    u32 offset;
+    u32 message_type = 0u;
+    u8 server[4] = {0u, 0u, 0u, 0u};
+    u8 mask[4] = {0u, 0u, 0u, 0u};
+    u8 router[4] = {0u, 0u, 0u, 0u};
+    u8 dns[4] = {0u, 0u, 0u, 0u};
+    int has_server = 0;
+
+    if (length < 14u + 20u + 8u + 240u ||
+        read_be16(frame + 12u) != 0x0800u) return;
+    ip = frame + 14u;
+    ip_header = (u32)(ip[0] & 0x0Fu) * 4u;
+    ip_total = read_be16(ip + 2u);
+    if ((ip[0] >> 4) != 4u || ip_header < 20u ||
+        ip_header > 60u || ip[9] != 17u ||
+        ip_total < ip_header + 8u + 240u ||
+        ip_total > length - 14u) return;
+    udp = ip + ip_header;
+    udp_length = read_be16(udp + 4u);
+    if (read_be16(udp) != 67u || read_be16(udp + 2u) != 68u ||
+        udp_length < 8u + 240u || udp_length > ip_total - ip_header) return;
+    bootp = udp + 8u;
+    dhcp_length = udp_length - 8u;
+    if (bootp[0] != 2u || bootp[1] != 1u || bootp[2] != 6u ||
+        read_be32(bootp + 4u) != DHCP_XID ||
+        read_be32(bootp + 236u) != DHCP_COOKIE) return;
+
+    copy_ipv4(offered_address, bootp + 16u);
+    options = bootp + 240u;
+    offset = 0u;
+    while (offset < dhcp_length - 240u) {
+        u8 code = options[offset++];
+        u8 option_length;
+        if (code == 0u) continue;
+        if (code == 255u) break;
+        if (offset >= dhcp_length - 240u) return;
+        option_length = options[offset++];
+        if ((u32)option_length > dhcp_length - 240u - offset) return;
+        if (code == 53u && option_length == 1u) {
+            message_type = options[offset];
+        } else if (code == 54u && option_length == 4u) {
+            copy_ipv4(server, options + offset);
+            has_server = 1;
+        } else if (code == 1u && option_length == 4u) {
+            copy_ipv4(mask, options + offset);
+        } else if (code == 3u && option_length >= 4u) {
+            copy_ipv4(router, options + offset);
+        } else if (code == 6u && option_length >= 4u) {
+            copy_ipv4(dns, options + offset);
+        }
+        offset += option_length;
+    }
+
+    if (message_type == 2u && dhcp_state == 1u) {
+        copy_ipv4(dhcp_server, has_server ? server : ip + 12u);
+        serial_write("BRIGHTOS_DHCP_OFFER\n");
+        dhcp_state = 2u;
+        if (!dhcp_send(3u)) serial_write("BRIGHTOS_DHCP_REQUEST_SEND_FAILED\n");
+    } else if (message_type == 5u && dhcp_state == 2u) {
+        copy_ipv4(ipv4_address, offered_address);
+        copy_ipv4(subnet_mask, mask);
+        copy_ipv4(gateway_address, router);
+        copy_ipv4(dns_address, dns);
+        dhcp_state = 3u;
+        serial_write("BRIGHTOS_DHCP_CONFIGURED\n");
+    } else if (message_type == 6u) {
+        dhcp_state = 0u;
+        serial_write("BRIGHTOS_DHCP_NAK\n");
+    }
+}
+
 int net_self_test(void)
 {
     u8 arp[42] = {0};
@@ -99,6 +300,7 @@ int net_self_test(void)
 
 int net_init(void)
 {
+    u32 i;
     controller_count = pci_network_controller_count();
     rtl8139_count = pci_rtl8139_count();
     e1000_count = pci_e1000_count();
@@ -109,6 +311,15 @@ int net_init(void)
     active_driver = 0;
     received_frames = 0u;
     rejected_frames = 0u;
+    dhcp_state = 0u;
+    for (i = 0u; i < 4u; ++i) {
+        ipv4_address[i] = 0u;
+        subnet_mask[i] = 0u;
+        gateway_address[i] = 0u;
+        dns_address[i] = 0u;
+        offered_address[i] = 0u;
+        dhcp_server[i] = 0u;
+    }
 
     if (rtl8139_count != 0u) {
         rtl8139_active = rtl8139_init();
@@ -132,6 +343,12 @@ int net_init(void)
         serial_write(active_driver == 1 ?
                      "BRIGHTOS_NET_RTL8139_ACTIVE\n" :
                      "BRIGHTOS_NET_E1000_ACTIVE\n");
+        dhcp_state = 1u;
+        if (!dhcp_send(1u)) {
+            serial_write("BRIGHTOS_DHCP_DISCOVER_SEND_FAILED\n");
+        } else {
+            serial_write("BRIGHTOS_DHCP_DISCOVER_SENT\n");
+        }
     } else if (controller_count == 0u) {
         serial_write("BRIGHTOS_NET_NO_PCI_CONTROLLER\n");
     } else {
@@ -157,7 +374,32 @@ unsigned int net_e1000_count(void)
 
 const char *net_ipv4_address(void)
 {
-    return "NOT CONFIGURED";
+    u32 i;
+    u32 value;
+    if (dhcp_state != 3u) return "DHCP PENDING";
+    value = 0u;
+    for (i = 0u; i < 4u; ++i) value = value * 10u + ipv4_address[i];
+    (void)value;
+    {
+        u32 pos = 0u;
+        for (i = 0u; i < 4u; ++i) {
+            u32 n = ipv4_address[i];
+            u32 divisor = 100u;
+            int started = 0;
+            while (divisor != 0u) {
+                u32 digit = n / divisor;
+                if (digit != 0u || started || divisor == 1u) {
+                    ipv4_text[pos++] = (char)('0' + digit);
+                    started = 1;
+                }
+                n %= divisor;
+                divisor /= 10u;
+            }
+            if (i != 3u) ipv4_text[pos++] = '.';
+        }
+        ipv4_text[pos] = '\0';
+    }
+    return ipv4_text;
 }
 
 const char *net_hardware_status(void)
@@ -174,9 +416,10 @@ const char *net_hardware_status(void)
 
 const char *net_stack_status(void)
 {
-    return protocol_test_passed ?
-           "ETHERNET / ARP / IPV4 VALIDATION READY" :
-           "NETWORK SELF-TEST FAILED";
+    if (!protocol_test_passed) return "NETWORK SELF-TEST FAILED";
+    if (dhcp_state == 3u) return "DHCP CONFIGURED, UDP BASIC";
+    if (active_driver != 0) return "DHCP ADDRESS REQUESTING";
+    return "ETHERNET / ARP / IPV4 VALIDATION READY";
 }
 
 int net_send_frame(const unsigned char *frame, unsigned int length)
@@ -203,6 +446,7 @@ void net_poll(void)
         if (result > 0) {
             if (ethernet_validate(receive_buffer, length)) {
                 ++received_frames;
+                dhcp_process(receive_buffer, length);
             } else {
                 ++rejected_frames;
             }
