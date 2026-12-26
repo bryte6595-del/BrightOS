@@ -62,7 +62,7 @@ ARP cache-based outbound resolution, DHCP lease renewal, general UDP/TCP sockets
 DNS resolution, Wi-Fi and user-facing network configuration remain future work.
 A DHCP lease plus these local handlers is not yet general internet connectivity.
 
-## Compatibility priorities
+## FAT32 filesystem\n\nA read-only FAT32 implementation now mounts superfloppy or primary-MBR FAT32 volumes through the shared block-device interface. It validates volume geometry and cluster-count bounds, traverses the FAT32 root directory cluster chain, lists 8.3 entries and reads regular files. FAT32 writes, long-filename display, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented. A QEMU regression script formats a FAT32 test disk, copies a test file onto it, and exercises mount/list/read through the shell.\n\n## Compatibility priorities
 
 The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface. The driver enables AHCI mode, maps the ABAR uncached, discovers an attached SATA device, issues IDENTIFY DEVICE and exposes bounded read-only LBA48 sector reads. The QEMU Q35 regression attaches a test disk and verifies sector-zero reads. AHCI writes, NCQ, interrupt handling and multi-disk selection remain disabled.
 
