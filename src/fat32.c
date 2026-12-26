@@ -200,8 +200,7 @@ static int write_fat_entry32(u32 cluster, u32 value)
             return 0;
         lba = fat_start + copy * sectors_per_fat + sector_index;
         if (!read_rel(lba, sector)) return 0;
-        sector[entry_offset] = (u8)(value & 0xFFu) |
-                               (u8)(sector[entry_offset] & 0xF0u);
+        sector[entry_offset] = (u8)(value & 0xFFu);
         sector[entry_offset + 1u] = (u8)(value >> 8);
         sector[entry_offset + 2u] = (u8)(value >> 16);
         sector[entry_offset + 3u] = (u8)((value >> 24) & 0x0Fu);
@@ -245,7 +244,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
     u32 cluster_bytes, required, found = 0u, cl, steps = 0u;
     u32 slot_lba = 0u, slot_offset = 0u, root = root_cluster;
     u32 old_cluster = 0u, old_size = 0u, data_offset = 0u;
-    int slot_found = 0, replacing = 0;
+    int slot_found = 0, replacing = 0, deleted_found = 0;
+    u32 deleted_lba = 0u, deleted_offset = 0u;
     u32 i;
 
     if (!mounted || !name || (size && !data) ||
@@ -273,9 +273,10 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
                     break;
                 }
                 if (entry[0] == 0xE5u) {
-                    if (!slot_found) {
-                        slot_lba = volume_start + lba;
-                        slot_offset = e * ENTRY_SIZE;
+                    if (!deleted_found) {
+                        deleted_lba = volume_start + lba;
+                        deleted_offset = e * ENTRY_SIZE;
+                        deleted_found = 1;
                     }
                     continue;
                 }
@@ -302,6 +303,11 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
             if (!next_cluster(root, &next) || next >= FAT_EOC) break;
             root = next;
         }
+    }
+    if (!slot_found && deleted_found) {
+        slot_lba = deleted_lba;
+        slot_offset = deleted_offset;
+        slot_found = 1;
     }
     if (!slot_found) return 0;
 
