@@ -12,5 +12,7 @@ const char *net_stack_status(void);
 int net_send_frame(const unsigned char *frame, unsigned int length);
 void net_poll(void);
 unsigned int net_received_frames(void);
+unsigned int net_arp_replies(void);
+unsigned int net_icmp_echo_replies(void);
 
 #endif
