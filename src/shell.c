@@ -91,7 +91,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -126,6 +126,14 @@ static void shell_execute(const char *command)
                         pci_usb_controller_count());
         shell_write("USB device communication is not enabled yet.\n");
         serial_write("BRIGHTOS_SHELL_USB_OK\n");
+    } else if (string_equal(command, "net")) {
+        shell_write_dec("PCI network controllers: ", net_controller_count());
+        shell_write_dec("RTL8139 candidates: ", net_rtl8139_count());
+        shell_write(net_hardware_status());
+        shell_write("\n");
+        shell_write(net_stack_status());
+        shell_write_dec("Valid Ethernet frames received: ", net_received_frames());
+        serial_write("BRIGHTOS_SHELL_NET_OK\n");
     } else if (string_equal(command, "writetest")) {
         u8 write_buffer[512];
         u8 read_buffer[512];
