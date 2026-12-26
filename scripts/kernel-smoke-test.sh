@@ -251,7 +251,8 @@ set +e
 rtl8139_status=$?
 set -e
 if ! grep -q "BRIGHTOS_RTL8139_READY" "$RTL8139_LOG" ||
-   ! grep -q "BRIGHTOS_NET_DRIVER_ACTIVE" "$RTL8139_LOG" ||\n   ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$RTL8139_LOG"; then
+   ! grep -q "BRIGHTOS_NET_DRIVER_ACTIVE" "$RTL8139_LOG" ||
+   ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$RTL8139_LOG"; then
     echo "ERROR: QEMU RTL8139 driver did not initialize." >&2
     cat "$RTL8139_LOG" >&2
     cat build/qemu-rtl8139-monitor.log >&2
@@ -277,7 +278,8 @@ set +e
 e1000_status=$?
 set -e
 if ! grep -q "BRIGHTOS_E1000_READY" "$E1000_LOG" ||
-   ! grep -q "BRIGHTOS_NET_E1000_ACTIVE" "$E1000_LOG" ||\n   ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$E1000_LOG"; then
+   ! grep -q "BRIGHTOS_NET_E1000_ACTIVE" "$E1000_LOG" ||
+   ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$E1000_LOG"; then
     echo "ERROR: QEMU e1000 driver did not initialize." >&2
     cat "$E1000_LOG" >&2
     cat build/qemu-e1000-monitor.log >&2
