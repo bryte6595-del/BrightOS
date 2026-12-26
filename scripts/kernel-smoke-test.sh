@@ -314,6 +314,7 @@ set +e
 e1000_status=$?
 set -e
 if ! grep -q "BRIGHTOS_E1000_READY" "$E1000_LOG" ||
+   ! grep -q "BRIGHTOS_E1000_MMIO_UNCACHED_OK" "$E1000_LOG" ||
    ! grep -q "BRIGHTOS_NET_E1000_ACTIVE" "$E1000_LOG" ||
    ! grep -q "BRIGHTOS_DHCP_CONFIGURED" "$E1000_LOG"; then
     echo "ERROR: QEMU e1000 driver did not initialize." >&2
