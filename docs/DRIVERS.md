@@ -61,7 +61,9 @@ A DHCP lease plus these local handlers is not yet general internet connectivity.
 
 ## Compatibility priorities
 
-The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface and counted in the PCI diagnostics; no AHCI register access or disk I/O is enabled yet.\n\n## Compatibility priorities\n\nThe next engineering milestones are:
+The PCI layer now sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disabling decode and restoring the original BAR and command register. The RTL8139 and e1000 drivers use the reported BAR type and size before touching device registers. AHCI controllers are identified by class/subclass/programming-interface and counted in the PCI diagnostics; no AHCI register access or disk I/O is enabled yet.
+
+The next engineering milestones are:
 
 1. A PCI driver registry with explicit BAR sizing, resource ownership and safe
    device enable/disable operations.
