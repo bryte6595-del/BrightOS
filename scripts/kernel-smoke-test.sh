@@ -124,7 +124,7 @@ cat "$LOG_PATH"
 
 for marker in BRIGHTOS_EARLY_SERIAL_OK BRIGHTOS_GDT_TSS_OK BRIGHTOS_SYSCALL_OK BRIGHTOS_PMM_OK BRIGHTOS_HEAP_OK BRIGHTOS_PAGING_OK BRIGHTOS_PAGING_4K_OK BRIGHTOS_ADDRESS_SPACE_OK BRIGHTOS_ELF32_LOADER_OK BRIGHTOS_ATA_OK ATA_DEVICE=PRIMARY_MASTER BRIGHTOS_ATA_WRITE_OK BRIGHTOS_FAT16_MULTI_CLUSTER_OK BRIGHTOS_FAT16_OK BRIGHTOS_FAT16_WRITE_OK BRIGHTOS_FAT16_MKDIR_OK BRIGHTOS_SHELL_LS_DIR_OK BRIGHTOS_TASKING_OK BRIGHTOS_PCI_OK BRIGHTOS_RING3_OK BRIGHTOS_RING3_MULTI_TASK_OK BRIGHTOS_USER_FAULT_RECOVERY_OK BRIGHTOS_TSS_STACK_SWITCH_OK BRIGHTOS_PREEMPT_OK BRIGHTOS_IRQ_OK BRIGHTOS_BOOT_OK \
               BRIGHTOS_SHELL_HELP_OK BRIGHTOS_SHELL_MEM_OK BRIGHTOS_SHELL_HEAP_OK BRIGHTOS_SHELL_PAGING_OK \
-              BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_PCI_OK BRIGHTOS_SHELL_USB_OK BRIGHTOS_USB_CONTROLLER_DETECTED BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK BRIGHTOS_ELF_USER_PROCESS_STARTED BRIGHTOS_ELF_USER_CLEANUP_OK; do
+              BRIGHTOS_SHELL_TASKS_OK BRIGHTOS_SHELL_PCI_OK BRIGHTOS_SHELL_USB_OK BRIGHTOS_SHELL_NET_OK BRIGHTOS_NET_PROTOCOL_OK BRIGHTOS_USB_CONTROLLER_DETECTED BRIGHTOS_SHELL_LS_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_BRX_APP_OK BRIGHTOS_SHELL_RUN_OK BRIGHTOS_ELF_USER_PROCESS_STARTED BRIGHTOS_ELF_USER_CLEANUP_OK; do
     if ! grep -q "$marker" "$LOG_PATH"; then
         echo "ERROR: required boot/storage/scheduler/application/shell marker missing: $marker" >&2
         exit 1
@@ -235,3 +235,29 @@ fi
 echo "QEMU non-PCI ISA compatibility boot test passed."
 
 echo "QEMU direct Multiboot kernel boot, storage, shell, scheduler, and BRX smoke tests passed."
+
+# Boot with a QEMU RTL8139 NIC. This validates PCI binding, I/O BAR setup,
+# DMA ring initialization and polling-mode device startup.
+RTL8139_LOG="build/qemu-rtl8139.log"
+set +e
+{
+    sleep 6
+    printf 'quit\\n'
+} | timeout 14s qemu-system-i386 \\
+    -machine pc -m 128M -display none -nic user,model=rtl8139 \\
+    -serial "file:$RTL8139_LOG" -monitor stdio \\
+    -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-rtl8139-monitor.log 2>&1
+rtl8139_status=$?
+set -e
+if ! grep -q "BRIGHTOS_RTL8139_READY" "$RTL8139_LOG" ||
+   ! grep -q "BRIGHTOS_NET_DRIVER_ACTIVE" "$RTL8139_LOG"; then
+    echo "ERROR: QEMU RTL8139 driver did not initialize." >&2
+    cat "$RTL8139_LOG" >&2
+    cat build/qemu-rtl8139-monitor.log >&2
+    exit 1
+fi
+if [[ "$rtl8139_status" -ne 0 && "$rtl8139_status" -ne 124 ]]; then
+    echo "ERROR: RTL8139 QEMU test exited unexpectedly ($rtl8139_status)." >&2
+    exit 1
+fi
+echo "QEMU RTL8139 driver initialization test passed."
