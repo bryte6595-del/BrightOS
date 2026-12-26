@@ -360,7 +360,16 @@ static void draw_window(void)
         text(x + 18u, y + 151u, mouse_available ?
              "MOUSE: PS/2 ENABLED" : "MOUSE: KEYBOARD MODE",
              white, body);
-        text(x + 18u, y + 184u, "SETTINGS CONTROLS ARE NOT YET IMPLEMENTED",
+        text(x + 18u, y + 178u, "STORAGE:", rgb(111u, 185u, 255u), body);
+        text(x + 18u, y + 198u, ata_is_present() ?
+             "ATA DEVICE DETECTED" : "NO LEGACY ATA DEVICE",
+             white, body);
+        text(x + 18u, y + 224u, fat16_is_mounted() ?
+             "FAT16 VOLUME MOUNTED" : "NO FAT16 VOLUME",
+             white, body);
+        text(x + 18u, y + 252u, "NETWORK:", rgb(111u, 185u, 255u), body);
+        text(x + 18u, y + 272u, net_hardware_status(), white, body);
+        text(x + 18u, y + 298u, net_stack_status(),
              rgb(183u, 199u, 220u), body);
     }
 }
