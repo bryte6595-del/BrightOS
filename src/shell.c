@@ -114,7 +114,11 @@ static void shell_execute(const char *command)
         shell_write_dec("Background heartbeat: ", tasking_heartbeat());
         serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
     } else if (string_equal(command, "pci")) {
-        shell_write_dec("Enumerated PCI functions: ", pci_device_count());
+        if (pci_is_available()) {
+            shell_write_dec("Enumerated PCI functions: ", pci_device_count());
+        } else {
+            shell_write("PCI discovery is unavailable; continuing without PCI.\n");
+        }
         serial_write("BRIGHTOS_SHELL_PCI_OK\n");
     } else if (string_equal(command, "usb")) {
         shell_write_dec("USB host controllers detected: ",
