@@ -23,8 +23,10 @@ static u32 tx_index;
 static int tx_busy[TX_COUNT];
 static int ready;
 static rtl_u8 mac[6];
-static rtl_u8 rx_ring[RX_BUFFER_SIZE] __attribute__((aligned(256)));
-static rtl_u8 tx_buffers[TX_COUNT][TX_BUFFER_SIZE] __attribute__((aligned(256)));
+static dma_buffer_t rx_dma;
+static dma_buffer_t tx_dma;
+static rtl_u8 *rx_ring;
+static rtl_u8 *tx_buffers;
 
 static void out8(u16 port, rtl_u8 value)
 {
@@ -73,6 +75,8 @@ int rtl8139_init(void)
     u32 i;
 
     ready = 0;
+    rx_ring = (rtl_u8 *)0;
+    tx_buffers = (rtl_u8 *)0;
     if (!pci_find_device(RTL_VENDOR, RTL_DEVICE, 0u, &device)) {
         return 0;
     }
@@ -113,12 +117,12 @@ int rtl8139_init(void)
     tx_dma.size = 0u;
     tx_dma.frame_count = 0u;
     if (!dma_alloc(&rx_dma, RX_BUFFER_SIZE, 256u, 32u)) {
-        serial_write("RTL8139: cannot allocate receive DMA ring.\\n");
+        serial_write("RTL8139: cannot allocate receive DMA ring.\n");
         return 0;
     }
     if (!dma_alloc(&tx_dma, TX_COUNT * TX_BUFFER_SIZE, 256u, 32u)) {
         dma_free(&rx_dma);
-        serial_write("RTL8139: cannot allocate transmit DMA buffers.\\n");
+        serial_write("RTL8139: cannot allocate transmit DMA buffers.\n");
         return 0;
     }
     rx_ring = (rtl_u8 *)rx_dma.virtual_address;
@@ -162,10 +166,12 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
     u32 guard;
     u32 status;
     u32 wire_length;
+    rtl_u8 *buffer;
 
     if (!ready || frame == (const rtl_u8 *)0 ||
         length < 14u || length > 1514u) return 0;
     slot = tx_index;
+    buffer = tx_buffers + slot * TX_BUFFER_SIZE;
     guard = 1000000u;
     while (tx_busy[slot]) {
         status = in32((u16)(io_base + 0x10u + slot * 4u));
@@ -176,14 +182,17 @@ int rtl8139_send(const rtl_u8 *frame, rtl_u32 length)
         if (--guard == 0u) return 0;
     }
 
-    for (i = 0u; i < length; ++i) tx_buffers[slot * TX_BUFFER_SIZE + i] = frame[i];
+    for (i = 0u; i < length; ++i) buffer[i] = frame[i];
     wire_length = length < 60u ? 60u : length;
-    for (i = length; i < wire_length; ++i) tx_buffers[slot][i] = 0u;
+    for (i = length; i < wire_length; ++i) buffer[i] = 0u;
 
-    __asm__ volatile (\"\" : : : \"memory\");\n    out32((u16)(io_base + 0x20u + slot * 4u),
-          (u32)(tx_buffers + slot * TX_BUFFER_SIZE));
+    __asm__ volatile ("" : : : "memory");
+    out32((u16)(io_base + 0x20u + slot * 4u),
+          tx_dma.physical_address + slot * TX_BUFFER_SIZE);
     out32((u16)(io_base + 0x10u + slot * 4u), wire_length);
-    tx_busy[slot] = 1;\n    __asm__ volatile (\"\" : : : \"memory\");
+    tx_busy[slot] = 1;
+    __asm__ volatile ("" : : : "memory");
+
     guard = 1000000u;
     do {
         status = in32((u16)(io_base + 0x10u + slot * 4u));
