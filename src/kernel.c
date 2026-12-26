@@ -180,6 +180,8 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         serial_write("BRIGHTOS_DESKTOP_STARTING\n");
         desktop_run();
         serial_write("BRIGHTOS_DESKTOP_EXITED\n");
+        console_init();
+        serial_write("BRIGHTOS_SHELL_AFTER_DESKTOP_READY\n");
     }
 
     shell_run();
