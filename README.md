@@ -20,7 +20,8 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 
 - 32-bit RGB linear-framebuffer graphics at supported resolutions, with a VGA/text fallback.
 - BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
-- PS/2 keyboard and mouse input.\n- Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
+- PS/2 keyboard and mouse input.
+- Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
 - File Manager window with FAT16 root-directory listing and a basic text-file viewer.
 - Terminal and Settings windows are currently informational launch surfaces, not complete applications. Pressing Q returns to the full text shell.
 - Pointer-only movement now uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
@@ -34,7 +35,13 @@ Desktop keyboard shortcuts:
 - `X`: close the active window.
 - `Q`: leave the graphical desktop and enter the text shell.
 
-### Network foundation\n\n- PCI network-class discovery and a polling-mode RTL8139 10/100 Ethernet driver with PCI I/O BAR setup, bus mastering, DMA receive ring, transmit buffers and frame polling.\n- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests.\n- Shell `net` diagnostics and a desktop Network Status window. DHCP, DNS, TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.\n\n### Storage and shell
+### Network foundation
+
+- PCI network-class discovery and a polling-mode RTL8139 10/100 Ethernet driver with PCI I/O BAR setup, bus mastering, DMA receive ring, transmit buffers and frame polling.
+- Ethernet II, ARP and IPv4 frame validation, including IPv4 header checksums and boot-time protocol self-tests.
+- Shell `net` diagnostics and a desktop Network Status window. DHCP, DNS, TCP/UDP sockets, Wi-Fi and a web browser are not implemented yet.
+
+### Storage and shell
 
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions, using the first LBA-capable disk found; bounded polling, LBA28 sector reads and writes, and flush support.
 - Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
