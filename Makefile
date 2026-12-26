@@ -16,7 +16,7 @@ CFLAGS := -m32 -march=i486 -std=gnu11 -O2 -g \
           -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
           -fno-builtin -fno-asynchronous-unwind-tables \
           -mno-mmx -mno-sse -mno-sse2 \
-          -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes
+          -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 
 .PHONY: all tools smoke-tools iso-tools kernel verify iso check run clean
@@ -75,7 +75,7 @@ $(BUILD)/gdt_c.o: src/gdt.c src/gdt.h | $(BUILD)
 $(BUILD)/interrupts_c.o: src/interrupts.c src/interrupts.h src/tasking.h src/syscall.h src/gdt.h src/mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h | $(BUILD)
+$(BUILD)/syscall.o: src/syscall.c src/syscall.h src/interrupts.h src/tasking.h src/paging.h src/console.h src/serial.h src/fat16.h src/syscall.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/console.o: src/console.c src/console.h src/graphics.h | $(BUILD)
@@ -147,7 +147,10 @@ $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o
 
 kernel: tools $(KERNEL)
 
-verify: $(KERNEL)
+$(BUILD)/abi-smoke.o: tests/abi/abi-smoke.c include/brightos/syscall.h include/brightos/abi.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+verify: $(KERNEL) $(BUILD)/abi-smoke.o
 	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
