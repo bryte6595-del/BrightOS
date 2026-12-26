@@ -53,7 +53,7 @@ Desktop keyboard shortcuts:
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
 - FAT32 support for superfloppy and primary MBR FAT32 volumes, including 8.3 root listing, file reads, creation and replacement of root files. Writes are bounded to 128 clusters per file and are covered by a QEMU shell write/read regression. Long filenames, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented.
-- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, and `clear`.
+- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression).
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
 ## Build and test
@@ -71,7 +71,7 @@ BrightOS is an early operating-system project, not yet a daily-use desktop repla
 
 - Network support has no Wi-Fi, DNS, general TCP/UDP sockets, outbound ARP cache or DHCP renewal. A DHCP lease and local ICMP handling are not general internet connectivity.
 - USB support currently discovers PCI USB host controllers only. USB device communication, HID input and mass storage are not implemented.
-- AHCI is read-only; NVMe, USB storage, FAT32 writes, NTFS, long filenames, nested file creation and power-loss recovery are not implemented.
+- AHCI is read-only; NVMe, USB storage, FAT32 nested-directory writes, NTFS, long filenames and power-loss recovery are not implemented. FAT32 root-file writes are limited to 128 clusters and do not update FSInfo free-space metadata.
 - The graphical File Manager is limited to root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
 - The process runtime is intentionally small: no dynamic linking, TLS, process arguments or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
 - The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
