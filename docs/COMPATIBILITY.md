@@ -24,7 +24,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 | Pointer | PS/2 mouse | USB HID not implemented |
 | PCI | Mechanism #1 enumeration, class-based discovery and BAR sizing | PCI is optional; non-PCI boot is tested separately |
 | Storage | Legacy ATA PIO with FAT16 read/write; FAT32 read-only; AHCI SATA IDENTIFY and read-only LBA48 sector reads through the shared block-device interface | One selected disk; no AHCI writes, NVMe, USB mass storage, NTFS, FAT32 writes or GPT partition discovery |
-| Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP address acquisition; ARP replies and ICMP echo replies | No Wi-Fi, DNS, general TCP/UDP sockets or full internet connectivity |
+| Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP address acquisition; gateway ARP resolution; UDP DNS A-record lookups; ARP replies and ICMP echo replies | No Wi-Fi, general TCP/UDP sockets, DHCP renewal or full internet application stack |
 
 ## Test strategy
 
