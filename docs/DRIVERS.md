@@ -10,7 +10,7 @@ enable only the resources it needs, and leave unsupported hardware untouched.
 
 | Device class | Current implementation | Important limits |
 |---|---|---|
-| Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28; AHCI is detected but not driven yet |
+| Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28 |
 | AHCI storage | PCI class-code discovery, uncached ABAR mapping, SATA IDENTIFY and bounded read-only LBA48 sector reads | No AHCI writes, NCQ, interrupts or multi-disk selection |
 | Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
 | Keyboard | PS/2 set-1 input | No USB HID |
@@ -70,10 +70,9 @@ The next engineering milestones are:
 
 1. A PCI driver registry with explicit BAR sizing, resource ownership and safe
    device enable/disable operations.
-2. A storage-controller abstraction, followed by AHCI support and read-only
-   bring-up tests before enabling disk writes.
-3. USB xHCI host-controller initialization, then USB HID keyboard/mouse support.
-4. FAT32 support and a unified filesystem interface above ATA/AHCI/USB block I/O.
+2. A shared block-device interface used by FAT16, then migrate FAT16 reads to both ATA and AHCI while keeping AHCI writes disabled.
+3. FAT32 support above the shared block-device interface.
+4. USB xHCI host-controller initialization, then USB mass storage and USB HID keyboard/mouse support.
 5. ARP cache-based outbound resolution, DNS and a general UDP/TCP socket layer.
 6. UEFI boot/GOP support, followed by broader physical-machine validation.
 
