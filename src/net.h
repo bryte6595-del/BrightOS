@@ -5,6 +5,8 @@ int net_init(void);
 int net_self_test(void);
 unsigned int net_controller_count(void);
 unsigned int net_rtl8139_count(void);
+unsigned int net_e1000_count(void);
+const char *net_ipv4_address(void);
 const char *net_hardware_status(void);
 const char *net_stack_status(void);
 int net_send_frame(const unsigned char *frame, unsigned int length);
