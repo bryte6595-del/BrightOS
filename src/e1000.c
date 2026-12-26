@@ -40,8 +40,8 @@ struct e1000_rx_desc {
     u32 address_high;
     u16 length;
     u16 checksum;
-    u8 status;
-    u8 errors;
+    e1000_u8 status;
+    e1000_u8 errors;
     u16 special;
 } __attribute__((packed));
 
@@ -49,10 +49,10 @@ struct e1000_tx_desc {
     u32 address_low;
     u32 address_high;
     u16 length;
-    u8 checksum_offset;
-    u8 command;
-    u8 status;
-    u8 checksum_start;
+    e1000_u8 checksum_offset;
+    e1000_u8 command;
+    e1000_u8 status;
+    e1000_u8 checksum_start;
     u16 special;
 } __attribute__((packed));
 
