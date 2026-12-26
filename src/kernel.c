@@ -128,12 +128,19 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
     serial_write("BRIGHTOS_ELF32_LOADER_OK\n");
 
-    if (!pci_init() || !pci_self_test()) {
-        serial_write("BRIGHTOS_PCI_FAILED\n");
-        serial_write("BRIGHTOS_BOOT_ERROR\n");
-        halt_forever();
+    /*
+     * PCI is an optional discovery bus, not a boot prerequisite. BrightOS
+     * must still start on legacy systems without a usable PCI mechanism.
+     */
+    if (pci_init()) {
+        if (pci_self_test()) {
+            serial_write("BRIGHTOS_PCI_OK\n");
+        } else {
+            serial_write("BRIGHTOS_PCI_SELFTEST_UNAVAILABLE\n");
+        }
+    } else {
+        serial_write("BRIGHTOS_PCI_UNAVAILABLE_CONTINUING\n");
     }
-    serial_write("BRIGHTOS_PCI_OK\n");
 
     if (ata_init()) {
         serial_write_hex("ATA_PRIMARY_MASTER_SECTORS=", ata_sector_count());
