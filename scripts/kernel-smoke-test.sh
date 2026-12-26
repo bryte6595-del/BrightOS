@@ -262,3 +262,29 @@ if [[ "$rtl8139_status" -ne 0 && "$rtl8139_status" -ne 124 ]]; then
     exit 1
 fi
 echo "QEMU RTL8139 driver initialization test passed."
+
+
+# Boot with QEMU's Intel 82540EM NIC to exercise the second DMA-backed driver.
+E1000_LOG="build/qemu-e1000.log"
+set +e
+{
+    sleep 6
+    printf 'quit\n'
+} | timeout 14s qemu-system-i386 \
+    -machine pc -m 128M -display none -nic user,model=e1000 \
+    -serial "file:$E1000_LOG" -monitor stdio \
+    -no-reboot -no-shutdown -kernel "$KERNEL_PATH" >build/qemu-e1000-monitor.log 2>&1
+e1000_status=$?
+set -e
+if ! grep -q "BRIGHTOS_E1000_READY" "$E1000_LOG" ||
+   ! grep -q "BRIGHTOS_NET_E1000_ACTIVE" "$E1000_LOG"; then
+    echo "ERROR: QEMU e1000 driver did not initialize." >&2
+    cat "$E1000_LOG" >&2
+    cat build/qemu-e1000-monitor.log >&2
+    exit 1
+fi
+if [[ "$e1000_status" -ne 0 && "$e1000_status" -ne 124 ]]; then
+    echo "ERROR: e1000 QEMU test exited unexpectedly ($e1000_status)." >&2
+    exit 1
+fi
+echo "QEMU e1000 driver initialization test passed."
