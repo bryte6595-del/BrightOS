@@ -67,45 +67,126 @@ static int name_equal(const char *a, const char *b) {
     }
     return a[i]==b[i];
 }
-static int scan_root(const char *wanted, fat32_file_t *file, char *out, u32 cap) {
-    u32 cl=root_cluster, steps=0, length=0, count=0;
-    if(out && cap) out[0]='\0';
-    while(cl>=2u && cl<cluster_count+2u && steps++<cluster_count) {
+static u8 lfn_checksum(const u8 name[11])
+{
+    u32 i;
+    u8 sum = 0u;
+    for (i = 0u; i < 11u; ++i)
+        sum = (u8)(((sum & 1u) ? 0x80u : 0u) + (sum >> 1) + name[i]);
+    return sum;
+}
+
+static int scan_root(const char *wanted, fat32_file_t *file, char *out, u32 cap)
+{
+    u32 cl = root_cluster, steps = 0u, length = 0u, count = 0u;
+    char long_name[256];
+    u8 expected_checksum = 0u;
+    u32 expected_sequence = 0u;
+    int lfn_active = 0;
+
+    if (out && cap) out[0] = '\0';
+    while (cl >= 2u && cl < cluster_count + 2u &&
+           steps++ < cluster_count) {
         u32 s;
-        for(s=0;s<sectors_per_cluster;++s) {
+        for (s = 0u; s < sectors_per_cluster; ++s) {
             u32 i;
-            if(!read_rel(cluster_lba(cl)+s,sector)) return -1;
-            for(i=0;i<16u;++i) {
-                const u8 *e=&sector[i*ENTRY_SIZE];
-                char name[13];
-                if(e[0]==0u) return (int)count;
-                if(e[0]==0xE5u || e[11]==ATTR_LFN || (e[11]&ATTR_VOLUME)) continue;
-                format_name(e,name);
-                if(wanted && name_equal(wanted,name)) {
-                    if(e[11]&ATTR_DIR) return 0;
-                    file->name[0]='\0';
-                    { u32 j=0; while(name[j] && j<12u){file->name[j]=name[j];++j;}file->name[j]='\0';}
-                    file->first_cluster=((u32)rd16(&e[20])<<16)|rd16(&e[26]);
-                    file->size=rd32(&e[28]); return 1;
+            if (!read_rel(cluster_lba(cl) + s, sector)) return -1;
+            for (i = 0u; i < 16u; ++i) {
+                const u8 *e = &sector[i * ENTRY_SIZE];
+                char short_name[13];
+                const char *display_name;
+                if (e[0] == 0u) return (int)count;
+                if (e[0] == 0xE5u) {
+                    lfn_active = 0;
+                    continue;
                 }
-                if(out) {
-                    u32 j=0;
-                    while(name[j]) { if(length+1u>=cap) return -1; out[length++]=name[j++]; }
-                    if((e[11]&ATTR_DIR) && length+1u<cap) out[length++]='/';
-                    if(length+1u>=cap) return -1;
-                    out[length++]='\n'; out[length]='\0';
+                if (e[11] == ATTR_LFN) {
+                    u32 sequence = e[0] & 0x1Fu;
+                    u32 j;
+                    if (e[0] & 0x40u) {
+                        u32 k;
+                        for (k = 0u; k < sizeof(long_name); ++k)
+                            long_name[k] = '\0';
+                        lfn_active = sequence != 0u && sequence <= 20u;
+                        expected_checksum = e[13];
+                        expected_sequence = sequence;
+                    }
+                    if (!lfn_active || sequence == 0u ||
+                        sequence != expected_sequence ||
+                        e[13] != expected_checksum) {
+                        lfn_active = 0;
+                        continue;
+                    }
+                    for (j = 0u; j < 13u; ++j) {
+                        u32 source_offset;
+                        u32 target_offset = (sequence - 1u) * 13u + j;
+                        u16 codepoint;
+                        if (j < 5u) source_offset = 1u + j * 2u;
+                        else if (j < 11u) source_offset = 14u + (j - 5u) * 2u;
+                        else source_offset = 28u + (j - 11u) * 2u;
+                        codepoint = rd16(&e[source_offset]);
+                        if (target_offset >= 255u) continue;
+                        if (codepoint == 0u || codepoint == 0xFFFFu)
+                            long_name[target_offset] = '\0';
+                        else if (codepoint < 0x80u)
+                            long_name[target_offset] = (char)codepoint;
+                        else
+                            long_name[target_offset] = '?';
+                    }
+                    if (expected_sequence != 0u) --expected_sequence;
+                    continue;
+                }
+                if (e[11] & ATTR_VOLUME) {
+                    lfn_active = 0;
+                    continue;
+                }
+
+                format_name(e, short_name);
+                display_name = short_name;
+                if (lfn_active && expected_sequence == 0u &&
+                    expected_checksum == lfn_checksum(e)) {
+                    long_name[255] = '\0';
+                    if (long_name[0] != '\0') display_name = long_name;
+                }
+                lfn_active = 0;
+
+                if (wanted && name_equal(wanted, display_name)) {
+                    u32 j = 0u;
+                    if (e[11] & ATTR_DIR) return 0;
+                    while (display_name[j] && j < sizeof(file->name) - 1u) {
+                        file->name[j] = display_name[j];
+                        ++j;
+                    }
+                    file->name[j] = '\0';
+                    file->first_cluster = ((u32)rd16(&e[20]) << 16) |
+                                          rd16(&e[26]);
+                    file->size = rd32(&e[28]);
+                    return 1;
+                }
+                if (out) {
+                    u32 j = 0u;
+                    while (display_name[j]) {
+                        if (length + 1u >= cap) return -1;
+                        out[length++] = display_name[j++];
+                    }
+                    if ((e[11] & ATTR_DIR) && length + 1u < cap)
+                        out[length++] = '/';
+                    if (length + 1u >= cap) return -1;
+                    out[length++] = '\n';
+                    out[length] = '\0';
                 }
                 ++count;
             }
         }
         {
             u32 next;
-            if(!next_cluster(cl,&next) || next>=FAT_EOC) break;
-            cl=next;
+            if (!next_cluster(cl, &next) || next >= FAT_EOC) break;
+            cl = next;
         }
     }
     return wanted ? 0 : (int)count;
 }
+
 int fat32_mount(void) {
     u32 total16, fats, reserved, data_sectors;
     mounted=0; volume_start=0; volume_sectors=blockdev_sector_count();
