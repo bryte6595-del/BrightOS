@@ -516,6 +516,14 @@ int pmm_self_test(void)
     if (third != 0u) {
         valid = pmm_free_frame(third) && valid;
     }
+    if (contiguous != 0u) {
+        u32 index;
+        valid = ((contiguous >> PMM_FRAME_SHIFT) & 1u) == 0u && valid;
+        for (index = 0u; index < 3u; ++index) {
+            valid = pmm_free_frame(contiguous +
+                     (index << PMM_FRAME_SHIFT)) && valid;
+        }
+    }
 
     return valid && contiguous != 0u && free_frames == before;
 }
