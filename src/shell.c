@@ -8,6 +8,7 @@
 #include "paging.h"
 #include "ata.h"
 #include "fat16.h"
+#include "fat32.h"
 #include "tasking.h"
 #include "brx.h"
 #include "pci.h"
@@ -262,9 +263,9 @@ static void shell_execute(const char *command)
             shell_write("No primary ATA disk detected.\n");
         }
     } else if (string_equal(command, "ls")) {
-        int count = fat16_list_root(directory_buffer, sizeof(directory_buffer));
+        int count = fat16_is_mounted() ? fat16_list_root(directory_buffer, sizeof(directory_buffer)) : fat32_list_root(directory_buffer, sizeof(directory_buffer));
         if (count < 0) {
-            shell_write("No mounted FAT16 root directory or read error.\n");
+            shell_write("No mounted FAT16/FAT32 root directory or read error.\\n");
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_OK\n");
@@ -318,14 +319,16 @@ static void shell_execute(const char *command)
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
         fat16_file_t file;
         u32 bytes_read;
-        int find_result = fat16_find_root(command + 4, &file);
+        int find_result = fat16_is_mounted() ? fat16_find_root(command + 4, &file) : 0;
+        fat32_file_t fat32_file;
+        int use_fat32 = 0;
+        if (!fat16_is_mounted()) { find_result = fat32_find_root(command + 4, &fat32_file); use_fat32 = find_result > 0; }
 
         if (find_result == 0) {
             shell_write("File not found.\n");
         } else if (find_result < 0) {
             shell_write("Directory read failed.\n");
-        } else if (!fat16_read_file(&file, (u8 *)file_buffer,
-                                    sizeof(file_buffer) - 1u, &bytes_read)) {
+        } else if (!(use_fat32 ? fat32_read_file(&fat32_file, (u8 *)file_buffer, sizeof(file_buffer) - 1u, &bytes_read) : fat16_read_file(&file, (u8 *)file_buffer, sizeof(file_buffer) - 1u, &bytes_read))) {
             shell_write("File read failed or file exceeds 4095 bytes.\n");
         } else {
             file_buffer[bytes_read] = '\0';
