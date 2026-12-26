@@ -681,7 +681,7 @@ const char *net_hardware_status(void)
 const char *net_stack_status(void)
 {
     if (!protocol_test_passed) return "NETWORK SELF-TEST FAILED";
-    if (dhcp_state == 3u) return "DHCP + ARP REPLY + ICMP ECHO";
+    if (dhcp_state == 3u) return "DHCP + GATEWAY ARP + ICMP + UDP DNS";
     if (active_driver != 0) return "DHCP ADDRESS REQUESTING";
     return "ETHERNET / ARP / IPV4 VALIDATION READY";
 }
