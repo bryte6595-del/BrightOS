@@ -59,7 +59,8 @@ static int name_equal(const char *a, const char *b) {
         char x=a[i], y=b[i];
         if(x>='a'&&x<='z') x=(char)(x-'a'+'A');
         if(y>='a'&&y<='z') y=(char)(y-'a'+'A');
-        if(x!=y) return 0; ++i;
+        if(x!=y) return 0;
+        ++i;
     }
     return a[i]==b[i];
 }
