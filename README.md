@@ -52,7 +52,7 @@ Desktop keyboard shortcuts:
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions; bounded polling, LBA28 sector reads/writes and flush support.
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
-- FAT32 read-only support for superfloppy and primary MBR FAT32 volumes, 8.3 root listing and file reads. FAT32 writes, long filenames, nested directories and GPT partition discovery are not implemented.
+- FAT32 support for superfloppy and primary MBR FAT32 volumes, including 8.3 root listing, file reads, creation and replacement of root files. Writes are bounded to 128 clusters per file and are covered by a QEMU shell write/read regression. Long filenames, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented.
 - A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, and `clear`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
