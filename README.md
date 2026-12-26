@@ -1,26 +1,76 @@
 # BrightOS
 
-BrightOS is an original 32-bit x86 operating-system project. The kernel enters through the Multiboot v1 interface. A small bootable ISO is now produced by a separate release workflow for USB use. The first image passed a Legacy BIOS boot test in QEMU; physical Dell Latitude E6510 boot and UEFI boot remain unverified.
+BrightOS is an original, lightweight 32-bit x86 operating-system project. It boots through GRUB and the Multiboot v1 interface. The project targets older PCs first and keeps the kernel and first-release feature set deliberately small.
 
-## Current milestone
+## Current working milestone
 
-BrightOS boots a 32-bit x86 kernel through GRUB's Multiboot v1 interface. The ISO is packaged with GRUB BIOS/EFI support; the automated release workflow currently verifies the Legacy BIOS path under QEMU. The UEFI path is not yet separately validated. The kernel runtime is 32-bit protected mode. It installs its own GDT with Ring 3 code/data descriptors and a loaded TSS, plus an IDT with a DPL 3 syscall gate, parses the Multiboot memory map, manages 4 KiB physical frames, enables 4 KiB identity paging with supervisor-only mappings and read-only kernel text, handles CPU exceptions, remaps the PIC, runs a 100 Hz PIT timer, receives keyboard IRQs, enumerates PCI functions through configuration mechanism #1, translates basic PS/2 keyboard input, and provides an interactive console rendered through an 800x600x32 Multiboot RGB framebuffer when available, with a VGA text fallback.
+The kernel builds as a freestanding ELF32 image for Intel 80386-compatible CPUs. The bootable ISO is packaged with GRUB. The automated workflow builds the kernel, runs the regression suite, creates the ISO, boots the graphical desktop in QEMU, and exercises the file viewer. Legacy BIOS boot is tested in QEMU. Physical hardware boot and a separate UEFI boot test remain release gates.
 
-The kernel includes a 32-bit framebuffer console with a built-in bitmap font, a dark header bar, and VGA fallback; an early bounded 64 KiB heap, a primary-master ATA PIO read/write driver, a partition-aware FAT16 root-directory reader with basic root-file creation, and a timer-preemptive scheduler. It now supports separate address spaces, Ring 3 tasks, TSS kernel-stack switching, and a small syscall ABI (`GET_TICKS`, `YIELD`, `EXIT`, and bounded `WRITE`). User pointers passed to `WRITE` are checked page by page and copied into a kernel buffer. User-mode exceptions terminate the current user task rather than halting the kernel. The BRX bytecode loader and interpreter remain kernel-hosted, with a source assembler at `tools/brxasm.py`.
+### Kernel and memory
 
-The Ring 3 regression tests now exercise concurrent user tasks, read-only executable pages, aligned user stacks, rejected invalid and cross-page syscall buffers, and recovery from a user-mode page fault without halting the kernel.
+- Multiboot v1 startup, GDT, Ring 3 descriptors, TSS, IDT, CPU exception handling, PIC remapping, and a 100 Hz PIT timer.
+- Multiboot memory-map parsing and a 4 KiB physical-frame allocator.
+- 4 KiB identity paging, supervisor-only kernel mappings, read-only kernel text, and CR0 write protection.
+- A bounded early kernel heap, separate user address spaces, Ring 3 tasks, kernel-stack switching, and timer-preemptive scheduling.
+- A small syscall ABI for ticks, yielding, task exit, and bounded user-to-kernel writes. User pointers are checked before data is copied.
+- Static ELF32 executable loading from FAT16 into an isolated user address space, with cleanup when the process exits.
+- A small BRX bytecode interpreter and assembler for simple test applications.
 
-The shell supports `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `ls [DIR]`, `cat NAME`, `write NAME TEXT`, `mkdir NAME`, `run APP`, `exec FILE`, `uptime`, `clear`, and `writetest` (restricted to the QEMU test disk). CI exercises framebuffer initialization, ATA/FAT16 reads and writes, directory operations, BRX execution, Ring 3 isolation, and loading a static ELF32 executable from FAT16 into its own address space. The ELF process runs, prints a success message, exits, and releases its owned mappings.
+### Desktop and input
+
+- 32-bit RGB linear-framebuffer graphics at supported resolutions, with a VGA/text fallback.
+- BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
+- PS/2 keyboard and mouse input.
+- File Manager window with FAT16 root-directory listing and a basic text-file viewer.
+- Terminal and Settings windows are currently informational launch surfaces, not complete applications. Pressing Q returns to the full text shell.
+- Pointer-only movement now uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
+
+Desktop keyboard shortcuts:
+- `F`: open File Manager.
+- `1` through `9`: open a listed root file while File Manager is active.
+- `B`: return from the file viewer to the file list.
+- `T`: open the Terminal information window.
+- `S`: open the Settings information window.
+- `X`: close the active window.
+- `Q`: leave the graphical desktop and enter the text shell.
+
+### Storage and shell
+
+- Primary-master ATA PIO storage with bounded polling, LBA28 sector reads and writes, and flush support.
+- Partition-aware FAT16 support for superfloppy volumes and primary MBR FAT16 partitions.
+- Root-file listing, reading, creation and replacement, plus empty root-directory creation and directory listing.
+- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, and `clear`.
+- Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
+
+## Build and test
+
+The default `make` target builds and verifies the kernel without packaging an ISO.
+
+- `make`: build and verify the kernel.
+- `make check`: run package metadata self-tests and QEMU kernel/storage/scheduler/application regression tests.
+- `make iso`: create `build/brightos.iso`.
+- `make clean`: remove generated build files.
+
+The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging strips debug sections from the staged kernel copy, preserving the original build artifact while reducing release-image size. The staged kernel is checked again for a valid Multiboot v1 header before GRUB packages it.
+
+## Known limitations and release gates
+
+BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
+
+- No network stack, Wi-Fi, web browser, or internet access.
+- USB support currently discovers PCI USB host controllers only. There is no USB device, keyboard, mouse, or mass-storage driver yet.
+- Storage currently supports the primary ATA master and FAT16. FAT32, NTFS, AHCI, SATA controller drivers, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
+- The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
+- The process runtime is intentionally small: no dynamic linking, TLS, process arguments, or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
+- The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
+- The ISO's Legacy BIOS path has been exercised in QEMU. Physical Dell Latitude E6510 boot, other physical machines, and UEFI firmware still need separate tests.
+
+Passing QEMU tests is useful evidence, not proof that every physical machine will boot. Hardware compatibility must be recorded separately from emulator results.
 
 ## Project principles
 
 - Original BrightOS kernel code; no Linux kernel.
 - Keep the early system small and suitable for older hardware.
-- Build and test each kernel subsystem incrementally.
-- Be explicit about what has and has not been tested.
-
-## Current limitations
-
-The scheduler is timer-preemptive at 100 Hz with a fixed four-task table. A bounded static ELF32 ET_EXEC loader can launch a process from FAT16 in Ring 3 with a private address space and stack, and clean it up on exit. Dynamic linking, TLS, process arguments, and a production process runtime are not implemented. The initial syscall ABI is small, and `WRITE` validates and copies buffers up to 128 bytes. BRX applications still run in the bounded kernel interpreter. ATA supports primary-master LBA28 PIO reads and writes. FAT16 accepts superfloppy volumes and primary MBR FAT16 partitions; it can list/read root files, create new 8.3 root files, create empty root directories, and list those directories. Nested file operations, overwrite/delete, FAT32, long names, and power-loss recovery are not implemented. Host tools can build and verify BRPKG, BRLIB, and BRTHEME containers; BRPKG extraction is also supported with path and symlink checks. Kernel-side package installation, library loading, and theme loading are not implemented. Networking and a graphical desktop/window manager are not implemented yet; the current graphics layer is a framebuffer text console only.
-
-The current automated regression suite boots the kernel directly with QEMU and exercises memory, task isolation, storage, shell, and BRX behavior. It does not validate GRUB, physical BIOS boot, or UEFI firmware. Those checks are release-stage gates after the final ISO is packaged. Passing emulator tests is not proof of compatibility with physical hardware. The Dell Latitude E6510 still requires a separate Legacy BIOS test.
+- Prefer tested, incremental subsystem work over broad unverified claims.
+- Preserve useful debug artifacts while keeping release media lean.
+- State clearly what has and has not been implemented or tested.
