@@ -53,7 +53,7 @@ Desktop keyboard shortcuts:
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
 - FAT32 support for superfloppy and primary MBR FAT32 volumes, including 8.3 root listing, file reads, creation and replacement of root files. Writes are bounded to 128 clusters per file and are covered by a QEMU shell write/read regression. Long filenames, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented.
-- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression), and `dns HOST`.
+- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression) and `dns HOST`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
 ## Build and test
