@@ -54,7 +54,7 @@ $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/elfload.h src/pmm.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/graphics.h src/pci.h src/process.h src/desktop.h src/mouse.h | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/elfload.h src/pmm.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/graphics.h src/pci.h src/process.h src/desktop.h src/mouse.h src/net.h src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/elf32.o: src/elf32.c src/elf32.h | $(BUILD)
@@ -84,7 +84,7 @@ $(BUILD)/graphics.o: src/graphics.c src/graphics.h | $(BUILD)
 $(BUILD)/mouse.o: src/mouse.c src/mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h src/serial.h | $(BUILD)
+$(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h src/serial.h src/net.h src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
@@ -102,7 +102,7 @@ $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h | $(BUI
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/pci.h src/process.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)
