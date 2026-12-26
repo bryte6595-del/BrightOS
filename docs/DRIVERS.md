@@ -38,7 +38,9 @@ The PMM now allocates aligned contiguous frame runs. `dma_alloc` wraps this with
 size, alignment and DMA address-width constraints, returning both an identity-
 mapped virtual address and the physical address consumed by bus-mastering hardware.
 The current implementation is limited to 32-bit physical addresses and identity
-mapping; it is not yet an IOMMU-aware or cache-coherency abstraction.
+mapping; it is not yet an IOMMU-aware or general cache-coherency abstraction.
+PCI MMIO regions can now be remapped with page-level write-through/cache-disable
+attributes before device register access; the e1000 path verifies this mapping.
 
 ## Intel e1000 driver
 
