@@ -67,7 +67,7 @@ BrightOS is an early operating-system project, not yet a daily-use desktop repla
 
 - Network support includes polling RTL8139 and Intel 82540EM/e1000 drivers, DHCP address acquisition, ARP replies for the assigned address, and ICMP echo replies. ARP cache-based outbound resolution, DHCP renewal, DNS, general TCP/UDP sockets, Wi-Fi, and browser support are not implemented.
 - USB support currently discovers PCI USB host controllers only. USB device communication, HID input, and mass storage are not implemented.
-- Storage currently supports legacy IDE ATA PIO and FAT16. FAT32, NTFS, AHCI, NVMe, USB storage, long filenames, nested file creation, and power-loss recovery are not implemented.
+- Storage currently supports legacy IDE ATA PIO with FAT16, plus an AHCI driver that identifies SATA disks and reads sectors through DMA. AHCI is not yet connected to FAT16, and AHCI writes, NVMe, USB storage, FAT32, NTFS, long filenames, nested file creation, and power-loss recovery are not implemented.
 - The graphical File Manager is limited to the FAT16 root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
 - The process runtime is intentionally small: no dynamic linking, TLS, process arguments, or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
 - The scheduler uses a fixed four-task table. The current syscall write operation is bounded to 128 bytes.
