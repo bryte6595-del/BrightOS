@@ -75,6 +75,32 @@ static void shell_write_dec(const char *label, u32 value)
     shell_write("\n");
 }
 
+static void shell_write_ipv4(const char *label, const u8 address[4])
+{
+    char text[16];
+    u32 i;
+    u32 pos = 0u;
+    shell_write(label);
+    for (i = 0u; i < 4u; ++i) {
+        u32 value = address[i];
+        u32 divisor = 100u;
+        int started = 0;
+        while (divisor != 0u) {
+            u32 digit = value / divisor;
+            if (digit != 0u || started || divisor == 1u) {
+                text[pos++] = (char)('0' + digit);
+                started = 1;
+            }
+            value %= divisor;
+            divisor /= 10u;
+        }
+        if (i != 3u) text[pos++] = '.';
+    }
+    text[pos] = '\0';
+    shell_write(text);
+    shell_write("\n");
+}
+
 static void shell_print_file(const u8 *buffer, u32 length)
 {
     u32 index;
@@ -92,7 +118,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, dns HOST, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -128,7 +154,16 @@ static void shell_execute(const char *command)
                         pci_usb_controller_count());
         shell_write("USB device communication is not enabled yet.\n");
         serial_write("BRIGHTOS_SHELL_USB_OK\n");
-    } else if (string_equal(command, "net")) {
+    } else if (string_starts_with(command, "dns ") && command[4] != '\0') {
+        u8 resolved[4];
+        if (net_dns_resolve(command + 4, resolved)) {
+            shell_write_ipv4("DNS A record: ", resolved);
+            serial_write("BRIGHTOS_DNS_RESOLVED\n");
+        } else {
+            shell_write("DNS lookup failed or timed out.\n");
+            serial_write("BRIGHTOS_DNS_LOOKUP_FAILED\n");
+        }
+else if (string_equal(command, "net")) {
         shell_write_dec("PCI network controllers: ", net_controller_count());
         shell_write_dec("RTL8139 candidates: ", net_rtl8139_count());
         shell_write_dec("Intel e1000 candidates: ", net_e1000_count());
