@@ -16,34 +16,36 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 
 | Area | Current support | Compatibility boundary |
 |---|---|---|
-| CPU | 32-bit x86, i386 instruction baseline | No x86-64 kernel yet |
-| Firmware boot | GRUB Multiboot v1, Legacy BIOS path | UEFI path not yet independently validated |
-| Memory | Multiboot memory map, 4 KiB frame allocator | Physical frames above 4 GiB are not managed |
-| Display | 32-bit RGB linear framebuffer | Other framebuffer formats fall back to text/VGA |
+| CPU | 32-bit x86, i486-compatible compiler target | No x86-64 kernel yet |
+| Firmware boot | GRUB Multiboot v1, Legacy BIOS hybrid ISO | UEFI path not yet independently validated |
+| Memory | Multiboot memory map, 4 KiB frame allocator, paging and bounded kernel heap | Physical frames above 4 GiB are not managed |
+| Display | 32-bit RGB linear framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
 | Keyboard | PS/2 keyboard | USB HID not implemented |
 | Pointer | PS/2 mouse | USB HID not implemented |
-| PCI | Mechanism #1 enumeration | PCI is optional; non-PCI boot is tested separately |
-| Storage | Legacy ATA PIO with FAT16; AHCI SATA IDENTIFY and read-only LBA48 sector reads | AHCI not integrated with FAT16 and has no writes; no NVMe, USB mass storage, FAT32 or NTFS |
-| Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP; ARP replies; ICMP echo replies | No ARP cache-based outbound resolution, DNS, general TCP/UDP sockets, Wi-Fi or browser |
+| PCI | Mechanism #1 enumeration, class-based discovery and BAR sizing | PCI is optional; non-PCI boot is tested separately |
+| Storage | Legacy ATA PIO with FAT16 read/write; FAT32 read-only; AHCI SATA IDENTIFY and read-only LBA48 sector reads through the shared block-device interface | One selected disk; no AHCI writes, NVMe, USB mass storage, NTFS, FAT32 writes or GPT partition discovery |
+| Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP address acquisition; ARP replies and ICMP echo replies | No Wi-Fi, DNS, general TCP/UDP sockets or full internet connectivity |
 
 ## Test strategy
 
-The automated matrix should grow from generic environments rather than a list of laptop-specific exceptions:
+The automated QEMU matrix currently covers:
 
 1. QEMU PC with PCI, IDE storage, framebuffer, PS/2 keyboard and mouse.
 2. QEMU ISA PC without PCI, proving that PCI absence is not fatal.
-3. QEMU with no usable framebuffer, proving text fallback.
-4. QEMU storage variants, including absent disk and unsupported media, proving boot continues safely.
-5. Physical machines from more than one vendor and generation, recording firmware mode, CPU family, memory map, framebuffer format, PCI inventory, input devices and storage controller.
-6. UEFI boot and x86-64 support only after explicit implementation and independent test coverage.
+3. ATA disk positions including primary master, primary slave and secondary master.
+4. QEMU Q35 with an AHCI SATA disk, including IDENTIFY and bounded sector reads.
+5. QEMU RTL8139 and Intel e1000 network-device initialization and DHCP lease acquisition.
+6. FAT16 root-file creation/replacement, directory creation, multi-cluster write/read, and FAT32 mount/root-list/file-read paths.
+7. Legacy BIOS boot from the generated hybrid ISO and the graphical desktop/file-viewer path.
 
-A passing emulator test is not a physical hardware certification. A machine should be marked compatible only for the features that were actually tested on it.
+The current automated checks do not yet cover physical USB devices, USB HID, USB mass storage, Wi-Fi, DNS, general TCP/UDP, FAT32 writes, UEFI boot, or a broad physical-hardware compatibility matrix.
+
+Physical testing must record firmware mode, CPU family, memory map, framebuffer format, PCI inventory, input devices and storage controller. A passing emulator test is not a physical hardware certification. A machine should be marked compatible only for the features that were actually tested on it.
 
 ## Near-term priorities
 
-- Finish a non-PCI boot test and add explicit framebuffer fallback coverage.
-- Add safe PCI class-based controller inventory without enabling device bus mastering prematurely.
-- Integrate the verified AHCI read path and legacy ATA behind one block-device interface before adding AHCI writes, NVMe or USB mass storage.
-- Add FAT32 on top of that block-device interface.
-- Add USB host-controller and HID support as separate stages.
-- Add network-device abstraction before individual Ethernet drivers and the network stack.
+- Add USB xHCI host-controller support, followed by USB mass storage and USB HID keyboard/mouse support.
+- Complete the network stack with outbound ARP resolution, DNS, general UDP/TCP sockets and Wi-Fi support.
+- Extend FAT32 to safe writes, long filenames, nested directories and GPT partition discovery.
+- Add UEFI boot/GOP support and independently validate it.
+- Build a physical test matrix across multiple vendors and hardware generations, recording only verified capabilities.
