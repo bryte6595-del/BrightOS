@@ -10,7 +10,7 @@ enable only the resources it needs, and leave unsupported hardware untouched.
 | Device class | Current implementation | Important limits |
 |---|---|---|
 | Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28, no AHCI/NVMe |
-| Ethernet | RTL8139 10/100 PCI driver | Polling only, 32-bit DMA, no interrupt path |
+| Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
 | Keyboard | PS/2 set-1 input | No USB HID |
 | Pointer | PS/2 mouse | No USB HID |
 | Display | Multiboot linear RGB framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
@@ -31,13 +31,30 @@ or a failed reset must not prevent BrightOS from booting. DMA uses the current
 32-bit identity-mapped kernel address space, so this is not yet a general DMA
 mapping API and must be replaced before broader bus-mastering devices are added.
 
+## DMA memory
+
+The PMM now allocates aligned contiguous frame runs. `dma_alloc` wraps this with
+size, alignment and DMA address-width constraints, returning both an identity-
+mapped virtual address and the physical address consumed by bus-mastering hardware.
+The current implementation is limited to 32-bit physical addresses and identity
+mapping; it is not yet an IOMMU-aware or cache-coherency abstraction.
+
+## Intel e1000 driver
+
+The e1000 driver targets the Intel 82540EM PCI ID 8086:100E, including QEMU's
+widely used emulated adapter. It uses a 32-bit MMIO BAR, DMA descriptor rings,
+separate receive/transmit buffers and bounded polling. It is not a universal
+e1000/e1000e driver and does not yet support interrupt moderation or 64-bit DMA.
+
 ## Network layer
 
 The network layer validates Ethernet II frames, ARP headers and IPv4 headers,
-including IPv4 header checksums. It polls the RTL8139 receive queue from the
-desktop and shell loops. DHCP, ARP address resolution/replies, IP configuration,
-ICMP, UDP/TCP sockets, DNS, Wi-Fi and user-facing network configuration remain
-future work. A detected NIC is not equivalent to an internet connection.
+including IPv4 header checksums. It polls either supported NIC from desktop and
+shell loops. A minimal DHCP client now sends DISCOVER/REQUEST and accepts OFFER/
+ACK responses, exposing the assigned IPv4 address, subnet, gateway and DNS values
+internally. DHCP lease renewal, ARP address resolution/replies, ICMP, general UDP/
+TCP sockets, DNS resolution, Wi-Fi and user-facing network configuration remain
+future work. A DHCP lease is not yet general internet connectivity.
 
 ## Compatibility priorities
 
