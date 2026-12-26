@@ -36,6 +36,7 @@ typedef unsigned int u32;
 #define ATA_STATUS_DF    0x20u
 #define ATA_LBA28_MAX    0x0FFFFFFFu
 #define ATA_WAIT_LIMIT   1000000u
+#define ATA_FLUSH_WAIT_LIMIT 10000000u
 
 static int drive_present;
 static u32 drive_sectors;
@@ -112,6 +113,31 @@ static int wait_data_ready(void)
 
     return 0;
 }
+
+static int wait_flush_complete(void)
+{
+    u32 count;
+
+    /*
+     * FLUSH CACHE can take substantially longer than a sector PIO transfer.
+     * Keep a separate bounded wait instead of reusing the short command wait.
+     */
+    io_delay();
+    for (count = 0u; count < ATA_FLUSH_WAIT_LIMIT; ++count) {
+        u8 status = inb(io_base + ATA_REG_STATUS);
+        if (status == 0u || status == 0xFFu) {
+            return 0;
+        }
+        if ((status & ATA_STATUS_BSY) == 0u) {
+            return (status & (ATA_STATUS_ERR | ATA_STATUS_DF)) == 0u;
+        }
+        if ((count & 0x3FFFu) == 0u) {
+            io_delay();
+        }
+    }
+    return 0;
+}
+
 
 static int identify_selected_drive(u32 *sector_count)
 {
@@ -305,7 +331,7 @@ int ata_write_sector(ata_u32 lba, const ata_u8 *buffer)
     }
 
     outb(io_base + ATA_REG_COMMAND, ATA_CMD_FLUSH);
-    if (!wait_not_busy()) {
+    if (!wait_flush_complete()) {
         serial_write("ATA_WRITE_STAGE=flush\n");
         serial_write_hex("ATA_WRITE_STATUS=",
                          inb(io_base + ATA_REG_STATUS));
