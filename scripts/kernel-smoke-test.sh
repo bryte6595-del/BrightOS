@@ -231,7 +231,10 @@ ahci_status=$?
 set -e
 if ! grep -q "BRIGHTOS_AHCI_READY" "$AHCI_LOG" ||
    ! grep -q "BRIGHTOS_AHCI_DISK_OK" "$AHCI_LOG" ||
-   ! grep -q "BRIGHTOS_AHCI_READ_OK BRIGHTOS_BLOCKDEV_OK BLOCKDEV_SELECTED=AHCI_READ_ONLY" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_AHCI_READ_OK" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_BLOCKDEV_OK" "$AHCI_LOG" ||
+   ! grep -q "BLOCKDEV_SELECTED=AHCI_READ_ONLY" "$AHCI_LOG" ||
+   ! grep -q "BRIGHTOS_FAT16_OK" "$AHCI_LOG" ||
    ! grep -q "BRIGHTOS_BOOT_OK" "$AHCI_LOG"; then
     echo "ERROR: Q35 AHCI controller, SATA IDENTIFY, or sector read test failed." >&2
     cat "$AHCI_LOG" >&2
