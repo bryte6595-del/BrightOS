@@ -60,14 +60,16 @@ A DHCP lease plus these local handlers is not yet general internet connectivity.
 
 ## Compatibility priorities
 
-Next driver milestones should be:
+The next engineering milestones are:
 
-1. A common DMA allocation/mapping API with explicit address-width constraints.
-2. A PCI driver registry and device-resource ownership.
-3. Intel e1000 support as a second widely emulated Ethernet family.
-4. AHCI storage and USB xHCI plus USB HID.
-5. UEFI GOP and UEFI boot support.
-6. Physical-machine tests across multiple vendors and generations.
+1. A PCI driver registry with explicit BAR sizing, resource ownership and safe
+   device enable/disable operations.
+2. A storage-controller abstraction, followed by AHCI support and read-only
+   bring-up tests before enabling disk writes.
+3. USB xHCI host-controller initialization, then USB HID keyboard/mouse support.
+4. FAT32 support and a unified filesystem interface above ATA/AHCI/USB block I/O.
+5. ARP cache-based outbound resolution, DNS and a general UDP/TCP socket layer.
+6. UEFI boot/GOP support, followed by broader physical-machine validation.
 
 QEMU regression tests prove behavior in the tested emulated devices only. They do
 not certify all RTL8139 revisions or physical machines.
