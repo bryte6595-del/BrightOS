@@ -311,6 +311,7 @@ static void create_new_file(void)
     file_save_error = 0;
     file_view_error = 0;
     serial_write("BRIGHTOS_DESKTOP_FILE_CREATE_OK\n");
+    serial_write("BRIGHTOS_DESKTOP_EDITOR_OPENED\n");
 }
 
 static int save_edited_file(void)
@@ -590,6 +591,7 @@ void desktop_run(void)
         if (active_app == APP_FILES && !file_view_active &&
             (key == 'c' || key == 'C')) {
             create_new_file();
+            key = -1;
             ui_changed = 1;
         }
         if (active_app == APP_FILES && !file_view_active &&
@@ -608,6 +610,11 @@ void desktop_run(void)
             file_save_error = 0;
             ui_changed = 1;
             serial_write("BRIGHTOS_DESKTOP_EDITOR_OPENED\n");
+        } else if (active_app == APP_FILES && file_view_active &&
+                   file_editing && (key == 'b' || key == 'B')) {
+            file_editing = 0;
+            ui_changed = 1;
+            serial_write("BRIGHTOS_DESKTOP_EDITOR_CLOSED\n");
         } else if (active_app == APP_FILES && file_view_active &&
                    (key == 'b' || key == 'B')) {
             file_view_active = 0;
