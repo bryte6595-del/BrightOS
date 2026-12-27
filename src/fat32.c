@@ -487,11 +487,11 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
             if (n > SECTOR_SIZE) n = SECTOR_SIZE;
             for (j = 0u; j < SECTOR_SIZE; ++j)
                 sector[j] = j < n ? data[data_offset + j] : 0u;
-            if (!read_rel(lba, sector)) return 0;
+            if (!read_rel(lba, sector)) { if (long_name_write) serial_write("FAT32_LFN_FAIL_DATA_READ\n"); return 0; }
             /* Restore data after the bounds-checked read into the shared buffer. */
             for (j = 0u; j < SECTOR_SIZE; ++j)
                 sector[j] = j < n ? data[data_offset + j] : 0u;
-            if (!blockdev_write_sector(volume_start + lba, sector)) return 0;
+            if (!blockdev_write_sector(volume_start + lba, sector)) { if (long_name_write) serial_write("FAT32_LFN_FAIL_DATA_WRITE\n"); return 0; }
             data_offset += n;
         }
     }
@@ -503,6 +503,7 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         u32 next = i + 1u < required ? write_clusters[i + 1u] : FAT_EOC;
         if (!write_fat_entry32(write_clusters[i], next)) {
             u32 rollback;
+            if (long_name_write) serial_write("FAT32_LFN_FAIL_FAT_LINK\n");
             for (rollback = 0u; rollback <= i; ++rollback)
                 (void)write_fat_entry32(write_clusters[rollback], 0u);
             return 0;
@@ -513,6 +514,7 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
 
     /* Publish the directory entry only after data and FAT metadata are ready. */
     if (!blockdev_read_sector(slot_lba, sector)) {
+        if (long_name_write) serial_write("FAT32_LFN_FAIL_DIR_READ\n");
         for (i = 0u; i < required; ++i)
             (void)write_fat_entry32(write_clusters[i], 0u);
         return 0;
@@ -552,6 +554,7 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
     sector[slot_offset + 30u] = (u8)(size >> 16);
     sector[slot_offset + 31u] = (u8)(size >> 24);
     if (!blockdev_write_sector(slot_lba, sector)) {
+        if (long_name_write) serial_write("FAT32_LFN_FAIL_DIR_WRITE\n");
         for (i = 0u; i < required; ++i)
             (void)write_fat_entry32(write_clusters[i], 0u);
         return 0;
