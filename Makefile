@@ -19,7 +19,7 @@ CFLAGS := -m32 -march=i486 -std=gnu11 -O2 -g \
           -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z max-page-size=0x1000
 
-.PHONY: all tools smoke-tools iso-tools kernel verify iso check run clean
+.PHONY: all tools smoke-tools iso-tools kernel apps verify iso check run clean
 
 # The default development build deliberately stops before ISO packaging.
 all: kernel verify
@@ -147,16 +147,29 @@ $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o
 
 kernel: tools $(KERNEL)
 
+$(BUILD)/brightos-files.o: apps/files.c include/brightos/syscall.h include/brightos/abi.h | $(BUILD)
+	$(CC) -m32 -march=i486 -std=gnu11 -Os -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude -c $< -o $@
+
+$(BUILD)/brightos-files.elf: $(BUILD)/brightos-files.o apps/user.ld
+	$(LD) -m elf_i386 -T apps/user.ld -nostdlib -z max-page-size=0x1000 -o $@ $(BUILD)/brightos-files.o
+	@readelf -h $@ | grep -q 'Class:.*ELF32'
+	@readelf -lW $@ | grep -q 'LOAD'
+	@echo "Built Ring 3 Files application: $@"
+
+apps: $(BUILD)/brightos-files.elf
+
 $(BUILD)/abi-smoke.o: tests/abi/abi-smoke.c include/brightos/syscall.h include/brightos/abi.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-verify: $(KERNEL) $(BUILD)/abi-smoke.o
+verify: $(KERNEL) $(BUILD)/abi-smoke.o $(BUILD)/brightos-files.elf
 	@$(GRUB_FILE) --is-x86-multiboot $(KERNEL) || { echo "ERROR: kernel is not a valid Multiboot v1 image." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Class:.*ELF32' || { echo "ERROR: expected a 32-bit ELF kernel." >&2; exit 1; }
 	@readelf -h $(KERNEL) | grep -q 'Machine:.*Intel 80386' || { echo "ERROR: unexpected ELF machine type." >&2; exit 1; }
 	@test -z "$$(nm -u $(KERNEL))" || { echo "ERROR: kernel contains unresolved symbols."; nm -u $(KERNEL); exit 1; }
 	@readelf -lW $(KERNEL) | awk '$$1 == "LOAD" && $$7 ~ /W/ && $$7 ~ /E/ { bad=1 } END { exit bad }' || { echo "ERROR: kernel contains a writable/executable load segment." >&2; exit 1; }
 	@echo "Kernel format, symbols, and segment-permission checks passed."
+	@readelf -h $(BUILD)/brightos-files.elf | grep -q 'Machine:.*Intel 80386'
+	@echo "Ring 3 Files application ELF verification passed."
 
 $(ISO): verify grub/grub.cfg
 	rm -rf $(ISO_ROOT)
