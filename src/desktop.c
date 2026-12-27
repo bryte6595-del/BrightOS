@@ -261,7 +261,7 @@ static void open_root_file(u32 selection)
         file_view_error = 3;
         return;
     }
-    if (file.size > sizeof(file_contents) ||
+    if (file.size >= sizeof(file_contents) ||
         !fat16_read_file(&file, (fat16_u8 *)file_contents,
                          sizeof(file_contents), &bytes_read)) {
         file_view_error = 4;
@@ -635,7 +635,7 @@ void desktop_run(void)
                 }
             }
         }
-        if (!file_editing && key == 't' || (!file_editing && key == 'T')) { open_app(APP_TERMINAL); ui_changed = 1; }
+        if (!file_editing && (key == 't' || key == 'T')) { open_app(APP_TERMINAL); ui_changed = 1; }
         if (!file_editing && (key == 'n' || key == 'N')) { open_app(APP_NETWORK); ui_changed = 1; }
         if (!file_editing && (key == 's' || key == 'S')) { open_app(APP_SETTINGS); ui_changed = 1; }
         if (!file_editing && (key == 'x' || key == 'X')) { active_app = APP_NONE; ui_changed = 1; }
