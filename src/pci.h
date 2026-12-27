@@ -31,6 +31,10 @@ pci_u32 pci_network_controller_count(void);
 pci_u32 pci_rtl8139_count(void);
 pci_u32 pci_e1000_count(void);
 pci_u32 pci_ahci_controller_count(void);
+pci_u32 pci_storage_controller_count(void);
+pci_u32 pci_display_controller_count(void);
+pci_u32 pci_audio_controller_count(void);
+pci_u32 pci_bridge_count(void);
 int pci_find_device(pci_u32 vendor, pci_u32 device, pci_u32 index,
                     pci_device_t *result);
 int pci_find_class(pci_u32 class_code, pci_u32 subclass,

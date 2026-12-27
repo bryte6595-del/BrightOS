@@ -111,7 +111,7 @@ $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e10
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)

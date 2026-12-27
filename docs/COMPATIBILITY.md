@@ -22,7 +22,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 | Display | 32-bit RGB linear framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
 | Keyboard | PS/2 keyboard | USB HID not implemented |
 | Pointer | PS/2 mouse | USB HID not implemented |
-| PCI | Mechanism #1 enumeration, class-based discovery and BAR sizing | PCI is optional; non-PCI boot is tested separately |
+| PCI | Mechanism #1 enumeration, class totals for storage/display/audio/network/USB/bridges, class-based discovery and BAR sizing; `hardware` runtime inventory | PCI is optional; non-PCI boot is tested separately; inventory is detection, not proof of driver support |
 | Storage | Legacy ATA PIO with FAT16 read/write; FAT32 read-only; AHCI SATA IDENTIFY and read-only LBA48 sector reads through the shared block-device interface | One selected disk; no AHCI writes, NVMe, USB mass storage, NTFS, FAT32 long-name writes, nested directories or GPT partition discovery |
 | Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP address acquisition; gateway ARP resolution; UDP DNS A-record lookups; ARP replies and ICMP echo replies | No Wi-Fi, general TCP/UDP sockets, DHCP renewal or full internet application stack |
 
@@ -40,7 +40,7 @@ The automated QEMU matrix currently covers:
 
 The current automated checks do not yet cover physical USB devices, USB HID, USB mass storage, Wi-Fi, DNS, general TCP/UDP, FAT32 writes, UEFI boot, or a broad physical-hardware compatibility matrix.
 
-Physical testing must record firmware mode, CPU family, memory map, framebuffer format, PCI inventory, input devices and storage controller. A passing emulator test is not a physical hardware certification. A machine should be marked compatible only for the features that were actually tested on it.
+Run the `hardware` shell command on a physical machine and record its output together with firmware mode, CPU family, memory map, framebuffer format, full PCI serial inventory, input devices and storage controller. This makes unsupported devices visible instead of silently treating all unknown hardware as equivalent. Physical testing must still verify actual operation, not just enumeration. A passing emulator test is not a physical hardware certification. A machine should be marked compatible only for the features that were actually tested on it.
 
 ## Near-term priorities
 
