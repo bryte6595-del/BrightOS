@@ -14,6 +14,8 @@
 #include "pci.h"
 #include "process.h"
 #include "net.h"
+#include "ahci.h"
+#include "graphics.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -118,7 +120,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, usb, net, dns HOST, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, hardware, usb, net, dns HOST, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -141,10 +143,47 @@ static void shell_execute(const char *command)
         shell_write_dec("Current task ID: ", tasking_current_id());
         shell_write_dec("Background heartbeat: ", tasking_heartbeat());
         serial_write("BRIGHTOS_SHELL_TASKS_OK\n");
+    } else if (string_equal(command, "hardware")) {
+        shell_write("BrightOS hardware inventory (detected devices, not driver certification)\n");
+        if (pci_is_available()) {
+            shell_write_dec("PCI functions: ", pci_device_count());
+            shell_write_dec("Storage controllers: ", pci_storage_controller_count());
+            shell_write_dec("Display controllers: ", pci_display_controller_count());
+            shell_write_dec("Audio controllers: ", pci_audio_controller_count());
+            shell_write_dec("Network controllers: ", pci_network_controller_count());
+            shell_write_dec("USB host controllers: ", pci_usb_controller_count());
+            shell_write_dec("PCI bridges: ", pci_bridge_count());
+        } else {
+            shell_write("PCI: unavailable\n");
+        }
+        shell_write(graphics_is_active() ?
+                    "Display output: linear framebuffer active\n" :
+                    "Display output: VGA/text fallback\n");
+        shell_write_dec("AHCI controllers: ", pci_ahci_controller_count());
+        shell_write(ahci_disk_present() ?
+                    "AHCI SATA disk: detected (read-only block path)\n" :
+                    "AHCI SATA disk: not detected\n");
+        if (ata_is_present()) {
+            shell_write("Legacy ATA disk: detected\n");
+            shell_write_dec("ATA sectors: ", ata_sector_count());
+        } else {
+            shell_write("Legacy ATA disk: not detected\n");
+        }
+        shell_write(net_hardware_status());
+        shell_write("\n");
+        shell_write("Input: PS/2 keyboard path; PS/2 mouse initialization is reported during desktop startup. USB HID is not implemented.\n");
+        shell_write("USB host-controller detection does not mean USB devices can be used.\n");
+        serial_write("BRIGHTOS_SHELL_HARDWARE_OK\n");
     } else if (string_equal(command, "pci")) {
         if (pci_is_available()) {
             shell_write_dec("Enumerated PCI functions: ", pci_device_count());
+            shell_write_dec("Storage controllers: ", pci_storage_controller_count());
+            shell_write_dec("Display controllers: ", pci_display_controller_count());
+            shell_write_dec("Audio controllers: ", pci_audio_controller_count());
+            shell_write_dec("Network controllers: ", pci_network_controller_count());
+            shell_write_dec("USB host controllers: ", pci_usb_controller_count());
             shell_write_dec("AHCI controllers detected: ", pci_ahci_controller_count());
+            shell_write_dec("PCI bridges: ", pci_bridge_count());
         } else {
             shell_write("PCI discovery is unavailable; continuing without PCI.\n");
         }
