@@ -148,13 +148,13 @@ $(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o
 kernel: tools $(KERNEL)
 
 $(BUILD)/brightos-files.o: apps/files.c include/brightos/syscall.h include/brightos/abi.h | $(BUILD)
-\t$(CC) -m32 -march=i486 -std=gnu11 -Os -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude -c $< -o $@
+	$(CC) -m32 -march=i486 -std=gnu11 -Os -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Iinclude -c $< -o $@
 
 $(BUILD)/brightos-files.elf: $(BUILD)/brightos-files.o apps/user.ld
-\t$(LD) -m elf_i386 -T apps/user.ld -nostdlib -z max-page-size=0x1000 -o $@ $(BUILD)/brightos-files.o
-\t@readelf -h $@ | grep -q 'Class:.*ELF32'
-\t@readelf -lW $@ | grep -q 'LOAD'
-\t@echo "Built Ring 3 Files application: $@"
+	$(LD) -m elf_i386 -T apps/user.ld -nostdlib -z max-page-size=0x1000 -o $@ $(BUILD)/brightos-files.o
+	@readelf -h $@ | grep -q 'Class:.*ELF32'
+	@readelf -lW $@ | grep -q 'LOAD'
+	@echo "Built Ring 3 Files application: $@"
 
 apps: $(BUILD)/brightos-files.elf
 
