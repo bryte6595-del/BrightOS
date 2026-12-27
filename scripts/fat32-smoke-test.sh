@@ -62,13 +62,13 @@ grep -q "long filename" "$LOG_PATH" || {
 grep -q "Long filename read test passed." "$LOG_PATH" || {
     echo "ERROR: FAT32 long-filename lookup/read failed." >&2; exit 1;
 }
-grep -qx "File creation failed (invalid name, no space, or write error)." "$LOG_PATH" || {
+tr -d '\r' < "$LOG_PATH" | grep -qx "File creation failed (invalid name, no space, or write error)." || {
     echo "ERROR: duplicate FAT32 long-name creation was not rejected." >&2; exit 1;
 }
-grep -qx "longwritepassed" "$LOG_PATH" || {
+tr -d '\r' < "$LOG_PATH" | grep -qx "longwritepassed" || {
     echo "ERROR: FAT32 long-name creation/readback did not preserve contents." >&2; exit 1;
 }
-grep -qx "helloworld" "$LOG_PATH" || {
+tr -d '\r' < "$LOG_PATH" | grep -qx "helloworld" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
 }
 grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
