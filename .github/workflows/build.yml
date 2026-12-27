@@ -35,6 +35,13 @@ jobs:
       - name: Build the bootable ISO
         run: make iso
 
+      - name: Verify userspace application is present in the ISO
+        run: |
+          xorriso -osirrox on -indev build/brightos.iso -extract /apps/brightos-files.elf build/iso-brightos-files.elf
+          cmp build/brightos-files.elf build/iso-brightos-files.elf
+          xorriso -osirrox on -indev build/brightos.iso -extract /apps/README.txt build/iso-apps-README.txt
+          grep -q "apps/brightos-files.elf" build/iso-apps-README.txt
+
       - name: Boot desktop and exercise the graphical file viewer in QEMU
         run: |
           set -euo pipefail
