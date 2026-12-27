@@ -500,6 +500,7 @@ static void redraw(void)
 static void open_app(int app)
 {
     active_app = app;
+    file_editing = 0;
     file_view_active = 0;
     file_view_error = 0;
     window_w = screen_w > 620u ? screen_w - 120u : screen_w - 40u;
@@ -519,6 +520,7 @@ static void click_at(void)
         inside(pointer_x, pointer_y, window_x + window_w - 30u,
                window_y + 5u, 22u, 21u)) {
         active_app = APP_NONE;
+        file_editing = 0;
         dragging = 0;
         return;
     }
@@ -606,6 +608,7 @@ void desktop_run(void)
         } else if (active_app == APP_FILES && file_view_active &&
                    !file_editing && (key == 'e' || key == 'E')) {
             file_editing = 1;
+            key = -1;
             file_dirty = 0;
             file_save_error = 0;
             ui_changed = 1;
