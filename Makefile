@@ -176,7 +176,7 @@ $(ISO): verify $(BUILD)/brightos-files.elf grub/grub.cfg
 	mkdir -p $(ISO_ROOT)/boot/grub $(ISO_ROOT)/apps
 	cp $(BUILD)/brightos-files.elf $(ISO_ROOT)/apps/brightos-files.elf
 	cp include/brightos/abi.h include/brightos/syscall.h $(ISO_ROOT)/apps/
-	printf 'BrightOS release payload\\nVersion: 0.1.0\\nArchitecture: i386\\nBoot: Legacy BIOS / GRUB Multiboot\\nBundled app: apps/brightos-files.elf\\n' > $(ISO_ROOT)/apps/README.txt
+	printf 'BrightOS release payload\nVersion: 0.1.0\nArchitecture: i386\nBoot: Legacy BIOS / GRUB Multiboot\nBundled app: apps/brightos-files.elf\n' > $(ISO_ROOT)/apps/README.txt
 	cp $(KERNEL) $(ISO_ROOT)/boot/brightos.elf
 	$(OBJCOPY) --strip-debug $(ISO_ROOT)/boot/brightos.elf
 	@$(GRUB_FILE) --is-x86-multiboot $(ISO_ROOT)/boot/brightos.elf || { echo "ERROR: staged release kernel lost its Multiboot header." >&2; exit 1; }
