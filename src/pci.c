@@ -18,6 +18,10 @@ static u32 network_controller_count;
 static u32 rtl8139_count;
 static u32 e1000_count;
 static u32 ahci_count;
+static u32 storage_controller_count;
+static u32 display_controller_count;
+static u32 audio_controller_count;
+static u32 bridge_count;
 static int initialized;
 
 static void pci_out32(u16 port, u32 value)
@@ -91,6 +95,10 @@ static void pci_record(u8 bus, u8 device, u8 function)
     subclass = (u8)(class_register >> 16);
     programming_interface = (u8)(class_register >> 8);
     ++function_count;
+    if (class_code == 0x01u) ++storage_controller_count;
+    if (class_code == 0x03u) ++display_controller_count;
+    if (class_code == 0x04u) ++audio_controller_count;
+    if (class_code == 0x06u) ++bridge_count;
 
     if ((id & 0xFFFFu) == 0x8086u && (id >> 16) == 0x100Eu) {
         ++e1000_count;
@@ -149,6 +157,10 @@ int pci_init(void)
     rtl8139_count = 0u;
     e1000_count = 0u;
     ahci_count = 0u;
+    storage_controller_count = 0u;
+    display_controller_count = 0u;
+    audio_controller_count = 0u;
+    bridge_count = 0u;
     initialized = 0;
 
     for (bus = 0u; bus < 256u; ++bus) {
@@ -214,6 +226,26 @@ pci_u32 pci_e1000_count(void)
 pci_u32 pci_ahci_controller_count(void)
 {
     return initialized ? ahci_count : 0u;
+}
+
+pci_u32 pci_storage_controller_count(void)
+{
+    return initialized ? storage_controller_count : 0u;
+}
+
+pci_u32 pci_display_controller_count(void)
+{
+    return initialized ? display_controller_count : 0u;
+}
+
+pci_u32 pci_audio_controller_count(void)
+{
+    return initialized ? audio_controller_count : 0u;
+}
+
+pci_u32 pci_bridge_count(void)
+{
+    return initialized ? bridge_count : 0u;
 }
 
 int pci_find_device(pci_u32 vendor, pci_u32 device_id, pci_u32 index,
