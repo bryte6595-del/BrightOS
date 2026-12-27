@@ -1,6 +1,6 @@
 # BrightOS device-driver architecture
 
-BrightOS keeps bus discovery separate from device drivers. Filesystems consume a common 512-byte block-device facade rather than calling controller drivers directly. The PCI layer enumerates functions and exposes bounded configuration-space lookup by vendor/device or class code, PCI BAR sizing for I/O, 32-bit and 64-bit MMIO resources, and command-register enable operations. A driver must match a device explicitly, validate its BARs, enable only the resources it needs, and leave unsupported hardware untouched.
+BrightOS keeps bus discovery separate from device drivers. Filesystems consume a common 512-byte block-device facade rather than calling controller drivers directly. The PCI layer enumerates functions and exposes class totals for storage, display, audio, network, USB and PCI bridges, bounded configuration-space lookup by vendor/device or class code, PCI BAR sizing for I/O, 32-bit and 64-bit MMIO resources, and command-register enable operations. The shell `hardware` command reports the detected controller classes alongside active display, ATA/AHCI and network paths. A driver must match a device explicitly, validate its BARs, enable only the resources it needs, and leave unsupported hardware untouched.
 
 ## Current driver coverage
 
@@ -52,4 +52,4 @@ Next driver milestones:
 3. Wi-Fi device support and a usable network configuration path.
 4. UEFI boot/GOP support, followed by broader physical-machine validation.
 
-QEMU regression tests prove behavior in the tested emulated devices only. They do not certify all controller revisions or physical machines.
+Use `hardware` for a compact runtime inventory and `pci` for PCI class totals. The boot serial log retains per-function BDF, vendor/device and class identifiers for deeper reports. Detection is not driver support: a listed USB controller does not imply USB device I/O, and a listed audio controller does not imply audio playback. QEMU regression tests prove behavior in the tested emulated devices only. They do not certify all controller revisions or physical machines.
