@@ -36,6 +36,9 @@ set +e
     sleep 1
     for key in w r i t e spc b r i g h t o s l o n g spc l o n g w r i t e p a s s e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
+    # Duplicate VFAT names must be rejected without replacing the original contents.
+    for key in w r i t e spc b r i g h t o s l o n g spc s h o u l d n o t r e p l a c e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
     for key in c a t spc b r i g h t o s l o n g ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
     for key in f a t 3 2 t e s t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
