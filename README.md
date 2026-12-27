@@ -26,14 +26,17 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 - BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
 - PS/2 keyboard and mouse input.
 - Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
-- File Manager window with FAT16 root-directory listing and a basic text-file viewer.
-- Terminal and Settings windows are currently informational launch surfaces, not complete applications. Pressing Q returns to the full text shell.
+- File Manager window with FAT16 root-directory listing, text-file viewing, root-level text-file creation, and a bounded text editor. F2 saves changes and verifies the written bytes by reading the file back from disk.
+- Terminal and Settings windows remain informational launch surfaces rather than full interactive applications. Pressing Q returns to the full text shell.
 - Pointer-only movement uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
 
 Desktop keyboard shortcuts:
 - `F`: open File Manager.
 - `1` through `9`: open a listed root file while File Manager is active.
-- `B`: return from the file viewer to the file list.
+- `C`: create `NEWFILE.TXT` and enter the text editor (fails safely if the name already exists).
+- `E`: edit the currently viewed root file.
+- `F2`: save edits to FAT16 and verify the data by reading it back.
+- `B`: close the editor, then return from the file viewer to the file list.
 - `T`: open the Terminal information window.
 - `S`: open the live System Settings window.
 - `N`: open Network Status.

@@ -83,6 +83,10 @@ int keyboard_getchar(void)
             continue;
         }
 
+        if (scancode == 0x3Cu) {
+            return 0xF2;
+        }
+
         if (extended_code != 0u) {
             extended_code = 0u;
             continue;

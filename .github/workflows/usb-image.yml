@@ -10,6 +10,8 @@ on:
       - "linker.ld"
       - "grub/**"
       - "src/**"
+      - "apps/**"
+      - "include/**"
 
 permissions:
   contents: read
@@ -35,6 +37,8 @@ jobs:
           make clean iso
           test -s build/brightos.iso
           xorriso -indev build/brightos.iso -report_el_torito plain
+          xorriso -osirrox on -indev build/brightos.iso -extract /apps/brightos-files.elf build/iso-brightos-files.elf
+          cmp build/brightos-files.elf build/iso-brightos-files.elf
 
       - name: Verify Legacy BIOS boot in QEMU
         shell: bash
