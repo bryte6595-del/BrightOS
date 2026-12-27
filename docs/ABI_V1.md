@@ -31,3 +31,7 @@ User pointers are checked against the active address space before access. Input 
 There is no directory creation syscall, delete/rename, long-filename support, file handles, offsets, concurrent filesystem locking, general VFS, dynamic linking, process arguments, memory allocation API or POSIX compatibility. This is a small first userspace ABI, not a production application platform.
 
 See `include/brightos/abi.h` for stable syscall numbers and `include/brightos/syscall.h` for freestanding C wrappers.
+
+## Integration status
+
+The kernel ABI smoke test exercises the FAT16 root-file syscall path independently of the FAT32 volume smoke test. The FAT32 implementation is validated by the separate QEMU FAT32 regression suite. Both suites must pass in the same clean workflow before this ABI change is eligible to merge. Emulator results do not replace physical-device validation.
