@@ -10,6 +10,8 @@ on:
       - "linker.ld"
       - "grub/**"
       - "src/**"
+      - "apps/**"
+      - "include/**"
 
 permissions:
   contents: read
