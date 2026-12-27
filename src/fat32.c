@@ -95,7 +95,7 @@ static int scan_root(const char *wanted, fat32_file_t *file, char *out, u32 cap)
                 const u8 *e = &sector[i * ENTRY_SIZE];
                 char short_name[13];
                 const char *display_name;
-                if (e[0] == 0u) return (int)count;
+                if (e[0] == 0u) return wanted ? 0 : (int)count;
                 if (e[0] == 0xE5u) {
                     lfn_active = 0;
                     continue;

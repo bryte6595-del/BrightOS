@@ -36,6 +36,9 @@ set +e
     sleep 1
     for key in w r i t e spc b r i g h t o s l o n g spc l o n g w r i t e p a s s e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
+    # Duplicate VFAT names must be rejected without replacing the original contents.
+    for key in w r i t e spc b r i g h t o s l o n g spc s h o u l d n o t r e p l a c e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
     for key in c a t spc b r i g h t o s l o n g ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
     for key in f a t 3 2 t e s t ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
@@ -59,10 +62,13 @@ grep -q "long filename" "$LOG_PATH" || {
 grep -q "Long filename read test passed." "$LOG_PATH" || {
     echo "ERROR: FAT32 long-filename lookup/read failed." >&2; exit 1;
 }
-grep -q "longwritepassed" "$LOG_PATH" || {
+tr -d '\r' < "$LOG_PATH" | grep -qx "File creation failed (invalid name, no space, or write error)." || {
+    echo "ERROR: duplicate FAT32 long-name creation was not rejected." >&2; exit 1;
+}
+tr -d '\r' < "$LOG_PATH" | grep -qx "longwritepassed" || {
     echo "ERROR: FAT32 long-name creation/readback did not preserve contents." >&2; exit 1;
 }
-grep -q "helloworld" "$LOG_PATH" || {
+tr -d '\r' < "$LOG_PATH" | grep -qx "helloworld" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
 }
 grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
