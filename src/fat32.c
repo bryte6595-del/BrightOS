@@ -5,6 +5,7 @@
  */
 #include "fat32.h"
 #include "blockdev.h"
+#include "serial.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -382,8 +383,16 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
     if (!mounted || !name || (size && !data)) return 0;
     if (!make_short_name32(name, short_name)) {
         fat32_file_t existing;
-        if (!make_lfn_alias32(name, short_name, &long_name_length) ||
-            fat32_find_root(name, &existing)) return 0;
+        if (!make_lfn_alias32(name, short_name, &long_name_length)) {
+            serial_write("FAT32_LFN_FAIL_ALIAS\n");
+            return 0;
+        }
+        serial_write("FAT32_LFN_STAGE_ALIAS_OK\n");
+        if (fat32_find_root(name, &existing)) {
+            serial_write("FAT32_LFN_FAIL_DUPLICATE\n");
+            return 0;
+        }
+        serial_write("FAT32_LFN_STAGE_NO_DUPLICATE\n");
         long_name_write = 1;
     }
     cluster_bytes = sectors_per_cluster * SECTOR_SIZE;
@@ -457,7 +466,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         slot_offset = deleted_offset;
         slot_found = 1;
     }
-    if (!slot_found) return 0;
+    if (!slot_found) { if (long_name_write) serial_write("FAT32_LFN_FAIL_SLOT\n"); return 0; }
+    if (long_name_write) serial_write("FAT32_LFN_STAGE_SLOT_OK\n");
 
     /* Collect all free clusters before writing anything to the FAT. */
     for (cl = 2u; cl < cluster_count + 2u && found < required; ++cl) {
@@ -465,7 +475,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         if (!read_fat_entry32(cl, &value)) return 0;
         if (value == 0u) write_clusters[found++] = cl;
     }
-    if (found != required) return 0;
+    if (found != required) { if (long_name_write) serial_write("FAT32_LFN_FAIL_CLUSTERS\n"); return 0; }
+    if (long_name_write) serial_write("FAT32_LFN_STAGE_CLUSTERS_OK\n");
 
     /* Write zero-padded file data to clusters not yet referenced by a FAT chain. */
     for (i = 0u; i < required; ++i) {
@@ -485,6 +496,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         }
     }
 
+    if (long_name_write) serial_write("FAT32_LFN_STAGE_DATA_OK\n");
+
     /* Link each new cluster in every FAT copy. On failure, free the partial chain. */
     for (i = 0u; i < required; ++i) {
         u32 next = i + 1u < required ? write_clusters[i + 1u] : FAT_EOC;
@@ -495,6 +508,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
             return 0;
         }
     }
+
+    if (long_name_write) serial_write("FAT32_LFN_STAGE_FAT_OK\n");
 
     /* Publish the directory entry only after data and FAT metadata are ready. */
     if (!blockdev_read_sector(slot_lba, sector)) {
@@ -541,6 +556,8 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
             (void)write_fat_entry32(write_clusters[i], 0u);
         return 0;
     }
+
+    if (long_name_write) serial_write("FAT32_LFN_STAGE_COMMIT_OK\n");
 
     /* Reclaim replaced content after commit; failure can leak clusters, not corrupt the new file. */
     if (replacing && old_cluster >= 2u && old_cluster < cluster_count + 2u) {
