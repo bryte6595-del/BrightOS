@@ -93,7 +93,7 @@ $(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/k
 $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/usb.o: src/usb.c src/usb.h src/pci.h src/dma.h src/serial.h src/interrupts.h src/keyboard.h src/mouse.h | $(BUILD)
+$(BUILD)/usb.o: src/usb.c src/usb.h src/pci.h src/dma.h src/serial.h src/interrupts.h src/keyboard.h src/mouse.h src/blockdev.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/pci.o: src/pci.c src/pci.h src/serial.h | $(BUILD)

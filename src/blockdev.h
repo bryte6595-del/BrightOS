@@ -14,6 +14,7 @@ typedef struct blockdev_info {
 void blockdev_init(void);
 int blockdev_register_ata(blockdev_u32 sectors);
 int blockdev_register_ahci(blockdev_u32 sectors);
+int blockdev_register_usb(blockdev_u32 sectors);
 int blockdev_is_present(void);
 blockdev_u32 blockdev_sector_count(void);
 int blockdev_is_read_only(void);

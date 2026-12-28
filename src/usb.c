@@ -13,6 +13,7 @@
 #include "interrupts.h"
 #include "keyboard.h"
 #include "mouse.h"
+#include "blockdev.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -65,6 +66,14 @@ typedef unsigned int u32;
 #define USB_HID_PROTOCOL_MOUSE 2u
 #define USB_MSC_SUBCLASS_SCSI 6u
 #define USB_MSC_PROTOCOL_BULK_ONLY 0x50u
+#define USB_MSC_RESET 0xFFu
+#define USB_MSC_CBW_SIGNATURE 0x43425355u
+#define USB_MSC_CSW_SIGNATURE 0x53425355u
+#define USB_SCSI_INQUIRY 0x12u
+#define USB_SCSI_READ_CAPACITY 0x25u
+#define USB_SCSI_READ10 0x28u
+#define USB_SCSI_WRITE10 0x2Au
+#define USB_BULK_MAX_TRANSFER 2048u
 #define USB_MAX_DEVICES 8u
 #define USB_MAX_CONFIG_BYTES 256u
 #define UHCI_TD_COUNT 32u
@@ -113,6 +122,10 @@ typedef struct usb_device_info {
     u8 endpoint_in_interval;
     u8 endpoint_out_interval;
     u8 in_toggle;
+    u8 bulk_in_toggle;
+    u8 bulk_out_toggle;
+    u8 msc_ready;
+    u32 sector_count;
     u8 previous_keyboard_report[8];
     u8 previous_mouse_buttons;
     u16 max_packet_in;
@@ -136,6 +149,11 @@ static u8 next_device_address;
 static u32 last_usb_poll_tick;
 static int usb_keyboard_input_seen;
 static int usb_mouse_input_seen;
+static u32 usb_storage_device_index;
+static u32 usb_storage_sectors;
+static u32 usb_msc_tag;
+
+static int usb_msc_initialize(usb_device_info_t *device);
 
 static void outb(u16 port, u8 value)
 {
@@ -450,6 +468,254 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
     return 1;
 }
 
+
+struct usb_msc_cbw {
+    u32 signature;
+    u32 tag;
+    u32 transfer_length;
+    u8 flags;
+    u8 lun;
+    u8 command_length;
+    u8 command[16];
+} __attribute__((packed));
+
+struct usb_msc_csw {
+    u32 signature;
+    u32 tag;
+    u32 residue;
+    u8 status;
+} __attribute__((packed));
+
+static int uhci_bulk_transfer(usb_device_info_t *device, u8 endpoint,
+                              u8 *data, u32 length, int direction_in,
+                              u32 *actual_length)
+{
+    struct uhci_schedule *schedule =
+        (struct uhci_schedule *)schedule_dma.virtual_address;
+    struct uhci_td *tds = (struct uhci_td *)((u8 *)schedule + UHCI_QH_SLOT_SIZE);
+    u32 *frames = (u32 *)frame_list_dma.virtual_address;
+    u8 *dma_bytes = (u8 *)transfer_dma.virtual_address;
+    u32 max_packet;
+    u32 packet_count;
+    u32 offset = 0u;
+    u32 index;
+    u32 wait_count;
+    u32 successful_tds = 0u;
+    int pending = 1;
+    u8 toggle;
+
+    if (device == (usb_device_info_t *)0 || data == (u8 *)0 ||
+        actual_length == (u32 *)0 || length == 0u ||
+        length > USB_BULK_MAX_TRANSFER) return 0;
+    max_packet = direction_in ? device->max_packet_in : device->max_packet_out;
+    if (max_packet == 0u || max_packet > 64u) return 0;
+    packet_count = (length + max_packet - 1u) / max_packet;
+    if (packet_count == 0u || packet_count > UHCI_TD_COUNT) return 0;
+    toggle = direction_in ? device->bulk_in_toggle : device->bulk_out_toggle;
+
+    if (!direction_in) {
+        for (index = 0u; index < length; ++index) dma_bytes[index] = data[index];
+    } else {
+        for (index = 0u; index < length; ++index) dma_bytes[index] = 0u;
+    }
+
+    schedule->queue_head.horizontal = UHCI_LINK_TERMINATE;
+    schedule->queue_head.element = schedule_dma.physical_address +
+                                   UHCI_QH_SLOT_SIZE;
+    for (index = 0u; index < packet_count; ++index) {
+        u32 chunk = length - offset;
+        u32 status = 0x000007FFu | UHCI_TD_ACTIVE | UHCI_TD_RETRY_3;
+        if (device->low_speed != 0u) status |= (1u << 26);
+        if (direction_in) status |= (1u << 29);
+        if (chunk > max_packet) chunk = max_packet;
+
+        tds[index].link = index + 1u < packet_count ?
+            schedule_dma.physical_address + UHCI_QH_SLOT_SIZE +
+            (index + 1u) * (u32)sizeof(struct uhci_td) :
+            UHCI_LINK_TERMINATE;
+        tds[index].status = status;
+        tds[index].token = uhci_td_token(direction_in ? USB_PID_IN : USB_PID_OUT,
+                                         device->address,
+                                         (u8)(endpoint & 0x0Fu),
+                                         toggle, chunk);
+        tds[index].buffer = transfer_dma.physical_address + offset;
+        toggle ^= 1u;
+        offset += chunk;
+    }
+    memory_barrier();
+    for (index = 0u; index < 1024u; ++index) {
+        frames[index] = schedule_dma.physical_address | UHCI_LINK_QH;
+    }
+    memory_barrier();
+
+    for (wait_count = 0u; wait_count < 30u && pending; ++wait_count) {
+        timer_wait_ticks(1u);
+        pending = 0;
+        for (index = 0u; index < packet_count; ++index) {
+            if ((tds[index].status & UHCI_TD_ACTIVE) != 0u) {
+                pending = 1;
+                break;
+            }
+        }
+    }
+
+    clear_frame_list();
+    schedule->queue_head.element = UHCI_LINK_TERMINATE;
+    memory_barrier();
+    if (pending) {
+        serial_write("BRIGHTOS_USB_BULK_TIMEOUT\n");
+        return 0;
+    }
+
+    *actual_length = 0u;
+    for (index = 0u; index < packet_count; ++index) {
+        u32 status = tds[index].status;
+        u32 actual = status & 0x7FFu;
+        if ((status & UHCI_TD_ERROR_MASK) != 0u) {
+            serial_write_hex("BRIGHTOS_USB_BULK_TD_ERROR=", status);
+            return 0;
+        }
+        if (actual != 0x7FFu) {
+            actual += 1u;
+            *actual_length += actual;
+        } else {
+            actual = 0u;
+        }
+        ++successful_tds;
+        if (direction_in && actual < max_packet) break;
+    }
+
+    if (direction_in) {
+        for (index = 0u; index < *actual_length; ++index) data[index] = dma_bytes[index];
+        device->bulk_in_toggle ^= (u8)(successful_tds & 1u);
+    } else {
+        device->bulk_out_toggle ^= (u8)(successful_tds & 1u);
+    }
+    return *actual_length == length;
+}
+
+static int usb_msc_control_request(usb_device_info_t *device,
+                                   u8 request_type, u8 request,
+                                   u16 value, u16 index)
+{
+    struct usb_setup_packet setup;
+    u32 actual = 0u;
+    setup.request_type = request_type;
+    setup.request = request;
+    setup.value = value;
+    setup.index = index;
+    setup.length = 0u;
+    return uhci_control_transfer(device->address, device->low_speed,
+                                 device->max_packet0, &setup,
+                                 (u8 *)0, &actual);
+}
+
+static int usb_msc_command(usb_device_info_t *device, const u8 *command,
+                           u8 command_length, u8 *data, u32 data_length,
+                           int direction_in)
+{
+    struct usb_msc_cbw cbw;
+    struct usb_msc_csw csw;
+    u32 actual = 0u;
+    u32 index;
+
+    if (command == (const u8 *)0 || command_length == 0u ||
+        command_length > 16u) return 0;
+
+    cbw.signature = USB_MSC_CBW_SIGNATURE;
+    cbw.tag = ++usb_msc_tag;
+    cbw.transfer_length = data_length;
+    cbw.flags = direction_in ? 0x80u : 0u;
+    cbw.lun = 0u;
+    cbw.command_length = command_length;
+    for (index = 0u; index < 16u; ++index) {
+        cbw.command[index] = index < command_length ? command[index] : 0u;
+    }
+
+    if (!uhci_bulk_transfer(device, device->endpoint_out,
+                            (u8 *)&cbw, sizeof(cbw), 0, &actual) ||
+        actual != sizeof(cbw)) return 0;
+
+    if (data_length != 0u) {
+        if (data == (u8 *)0 ||
+            !uhci_bulk_transfer(device,
+                                direction_in ? device->endpoint_in :
+                                               device->endpoint_out,
+                                data, data_length, direction_in, &actual) ||
+            actual != data_length) return 0;
+    }
+
+    actual = 0u;
+    if (!uhci_bulk_transfer(device, device->endpoint_in,
+                            (u8 *)&csw, sizeof(csw), 1, &actual) ||
+        actual != sizeof(csw)) return 0;
+    if (csw.signature != USB_MSC_CSW_SIGNATURE ||
+        csw.tag != cbw.tag || csw.status != 0u) {
+        serial_write("BRIGHTOS_USB_MSC_CSW_FAILED\n");
+        return 0;
+    }
+    return 1;
+}
+
+static int usb_msc_initialize(usb_device_info_t *device)
+{
+    u8 inquiry_cdb[6] = { USB_SCSI_INQUIRY, 0u, 0u, 36u, 0u, 0u };
+    u8 capacity_cdb[10] = { USB_SCSI_READ_CAPACITY, 0u, 0u, 0u, 0u,
+                            0u, 0u, 0u, 0u, 0u };
+    u8 inquiry[36];
+    u8 capacity[8];
+    u32 last_lba;
+    u32 block_size;
+
+    if (device == (usb_device_info_t *)0 ||
+        device->endpoint_in == 0u || device->endpoint_out == 0u ||
+        device->endpoint_in_attributes != 2u ||
+        device->endpoint_out_attributes != 2u ||
+        device->max_packet_in == 0u || device->max_packet_out == 0u) {
+        return 0;
+    }
+
+    device->bulk_in_toggle = 0u;
+    device->bulk_out_toggle = 0u;
+    (void)usb_msc_control_request(device, 0x21u, USB_MSC_RESET,
+                                  0u, device->interface_number);
+    (void)usb_msc_control_request(device, 0x02u, 1u, 0u,
+                                  device->endpoint_in);
+    (void)usb_msc_control_request(device, 0x02u, 1u, 0u,
+                                  device->endpoint_out);
+    timer_wait_ticks(1u);
+
+    if (!usb_msc_command(device, inquiry_cdb, sizeof(inquiry_cdb),
+                         inquiry, sizeof(inquiry), 1)) {
+        serial_write("BRIGHTOS_USB_MSC_INQUIRY_FAILED\n");
+        return 0;
+    }
+    if (!usb_msc_command(device, capacity_cdb, sizeof(capacity_cdb),
+                         capacity, sizeof(capacity), 1)) {
+        serial_write("BRIGHTOS_USB_MSC_CAPACITY_FAILED\n");
+        return 0;
+    }
+
+    last_lba = ((u32)capacity[0] << 24) |
+               ((u32)capacity[1] << 16) |
+               ((u32)capacity[2] << 8) | (u32)capacity[3];
+    block_size = ((u32)capacity[4] << 24) |
+                 ((u32)capacity[5] << 16) |
+                 ((u32)capacity[6] << 8) | (u32)capacity[7];
+    if (block_size != 512u || last_lba == 0xFFFFFFFFu) {
+        serial_write_hex("BRIGHTOS_USB_MSC_UNSUPPORTED_BLOCK_SIZE=", block_size);
+        return 0;
+    }
+
+    device->sector_count = last_lba + 1u;
+    device->msc_ready = 1u;
+    usb_storage_device_index = (u32)(device - devices);
+    usb_storage_sectors = device->sector_count;
+    serial_write_hex("BRIGHTOS_USB_MSC_SECTORS=", device->sector_count);
+    serial_write("BRIGHTOS_USB_MASS_STORAGE_READY\n");
+    return 1;
+}
+
 static int usb_get_descriptor(u8 address, u8 low_speed, u8 max_packet,
                               u8 descriptor_type, u8 descriptor_index,
                               u8 *buffer, u16 length, u32 *actual)
@@ -680,8 +946,12 @@ static int usb_enumerate_port(u32 port_index)
     } else if (device->interface_class == USB_CLASS_MASS_STORAGE &&
                device->interface_subclass == USB_MSC_SUBCLASS_SCSI &&
                device->interface_protocol == USB_MSC_PROTOCOL_BULK_ONLY) {
-        ++storage_count;
         serial_write("BRIGHTOS_USB_MASS_STORAGE_DETECTED\n");
+        if (usb_msc_initialize(device)) {
+            ++storage_count;
+        } else {
+            serial_write("BRIGHTOS_USB_MASS_STORAGE_INIT_FAILED\n");
+        }
     }
     serial_write("BRIGHTOS_USB_DEVICE_ENUMERATED\n");
     return 1;
@@ -961,6 +1231,45 @@ int usb_init(void)
     serial_write_hex("BRIGHTOS_USB_STORAGE_COUNT=", storage_count);
     serial_write("BRIGHTOS_USB_ENUM_OK\n");
     return 1;
+}
+
+
+int usb_storage_read_sector(unsigned int lba, unsigned char *buffer)
+{
+    usb_device_info_t *device;
+    u8 cdb[10] = { USB_SCSI_READ10, 0u, 0u, 0u, 0u,
+                   0u, 0u, 0u, 1u, 0u };
+    if (usb_storage_device_index >= device_count ||
+        buffer == (unsigned char *)0 || lba >= usb_storage_sectors) return 0;
+    device = &devices[usb_storage_device_index];
+    cdb[2] = (u8)(lba >> 24);
+    cdb[3] = (u8)(lba >> 16);
+    cdb[4] = (u8)(lba >> 8);
+    cdb[5] = (u8)lba;
+    return device->msc_ready != 0u &&
+           usb_msc_command(device, cdb, sizeof(cdb), buffer, 512u, 1);
+}
+
+int usb_storage_write_sector(unsigned int lba, const unsigned char *buffer)
+{
+    usb_device_info_t *device;
+    u8 cdb[10] = { USB_SCSI_WRITE10, 0u, 0u, 0u, 0u,
+                   0u, 0u, 0u, 1u, 0u };
+    if (usb_storage_device_index >= device_count ||
+        buffer == (const unsigned char *)0 || lba >= usb_storage_sectors) return 0;
+    device = &devices[usb_storage_device_index];
+    cdb[2] = (u8)(lba >> 24);
+    cdb[3] = (u8)(lba >> 16);
+    cdb[4] = (u8)(lba >> 8);
+    cdb[5] = (u8)lba;
+    return device->msc_ready != 0u &&
+           usb_msc_command(device, cdb, sizeof(cdb),
+                           (u8 *)buffer, 512u, 0);
+}
+
+unsigned int usb_storage_sector_count(void)
+{
+    return usb_storage_sectors;
 }
 
 int usb_controller_available(void)

@@ -189,6 +189,13 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
         serial_write("BRIGHTOS_ATA_UNAVAILABLE_CONTINUING\n");
     }
 
+    interrupts_init();
+    serial_write("IDT: exception and IRQ gates installed.\n");
+    if (usb_init()) {
+        serial_write("BRIGHTOS_USB_HOST_READY\n");
+    } else {
+        serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE_CONTINUING\n");
+    }
     if (blockdev_is_present()) {
         if (fat16_mount()) {
             serial_write("FAT16: volume mounted through block-device interface.\n");
@@ -208,13 +215,6 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
     }
     serial_write("BRIGHTOS_BLOCKDEV_OK\n");
 
-    interrupts_init();
-    serial_write("IDT: exception and IRQ gates installed.\n");
-    if (usb_init()) {
-        serial_write("BRIGHTOS_USB_HOST_READY\n");
-    } else {
-        serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE_CONTINUING\n");
-    }
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
 
     if (!interrupts_self_test() || !syscall_self_test()) {

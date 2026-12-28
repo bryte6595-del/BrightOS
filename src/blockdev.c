@@ -5,6 +5,7 @@
  * remains available as a read-only fallback until its write path is verified.
  */
 #include "blockdev.h"
+#include "usb.h"
 #include "ata.h"
 #include "ahci.h"
 #include "serial.h"
@@ -48,6 +49,21 @@ int blockdev_register_ata(blockdev_u32 sectors)
     active_read = (blockdev_read_fn)ata_read_sector;
     active_write = (blockdev_write_fn)ata_write_sector;
     serial_write("BLOCKDEV_SELECTED=ATA_PIO\n");
+    return 1;
+}
+
+
+int blockdev_register_usb(blockdev_u32 sectors)
+{
+    if (sectors == 0u || usb_storage_sector_count() != sectors) return 0;
+    if (active_device.present && !active_device.read_only) return 0;
+    copy_name(active_device.name, "USB MASS STORAGE");
+    active_device.sector_count = sectors;
+    active_device.read_only = 0;
+    active_device.present = 1;
+    active_read = (blockdev_read_fn)usb_storage_read_sector;
+    active_write = (blockdev_write_fn)usb_storage_write_sector;
+    serial_write("BLOCKDEV_SELECTED=USB_MASS_STORAGE\n");
     return 1;
 }
 
