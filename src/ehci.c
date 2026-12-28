@@ -346,7 +346,7 @@ int ehci_init(void)
         memory_clear(qh, 64u);
         qh->horizontal = qh_dma.physical_address | EHCI_LINK_QH;
         qh->endpoint_characteristics = qh_endpoint(0u, 0u, 64u);
-        qh->endpoint_capabilities = 1u << 30;
+        qh->endpoint_capabilities = 0u;
         qh->next_qtd = EHCI_LINK_TERMINATE;
         qh->alternate_next_qtd = EHCI_LINK_TERMINATE;
     }
@@ -417,14 +417,15 @@ int ehci_port_reset(ehci_u32 port_index)
 }
 
 static int ehci_prepare_qh(ehci_u8 address, ehci_u8 endpoint,
-                           ehci_u16 max_packet, ehci_u32 first_qtd)
+                           ehci_u16 max_packet, ehci_u32 mult,
+                           ehci_u32 first_qtd)
 {
     struct ehci_qh *qh = (struct ehci_qh *)qh_dma.virtual_address;
     if (!pause_async_schedule()) return 0;
     memory_clear(qh, 64u);
     qh->horizontal = qh_dma.physical_address | EHCI_LINK_QH;
     qh->endpoint_characteristics = qh_endpoint(address, endpoint, max_packet);
-    qh->endpoint_capabilities = 1u << 30;
+    qh->endpoint_capabilities = (mult & 3u) << 30;
     qh->current_qtd = 0u;
     qh->next_qtd = first_qtd;
     qh->alternate_next_qtd = EHCI_LINK_TERMINATE;
@@ -491,7 +492,7 @@ int ehci_control_transfer(ehci_u8 address, ehci_u8 endpoint,
     qtds[index].token = qtd_token(status_pid, 0u, 1u, 1);
     qtd_set_buffer(&qtds[index], 0u);
 
-    if (!ehci_prepare_qh(address, endpoint, max_packet, qtd_dma.physical_address)) return 0;
+    if (!ehci_prepare_qh(address, endpoint, max_packet, 0u, qtd_dma.physical_address)) return 0;
     __asm__ volatile ("" : : : "memory");
     if (!run_qtd_chain(qtd_count, EHCI_WAIT_TICKS)) return 0;
 
@@ -513,7 +514,8 @@ int ehci_control_transfer(ehci_u8 address, ehci_u8 endpoint,
 static int ehci_data_transfer(ehci_u8 address, ehci_u8 endpoint,
                               ehci_u16 max_packet, ehci_u8 *toggle,
                               ehci_u8 *data, ehci_u32 length,
-                              int direction_in, ehci_u32 wait_ticks,
+                              int direction_in, ehci_u32 mult,
+                              ehci_u32 wait_ticks,
                               ehci_u32 *actual_length)
 {
     struct ehci_qtd *qtds = (struct ehci_qtd *)qtd_dma.virtual_address;
@@ -556,7 +558,7 @@ static int ehci_data_transfer(ehci_u8 address, ehci_u8 endpoint,
     }
 
     if (!ehci_prepare_qh(address, (ehci_u8)(endpoint & 0x0Fu),
-                         max_packet, qtd_dma.physical_address)) return 0;
+                         max_packet, mult, qtd_dma.physical_address)) return 0;
     __asm__ volatile ("" : : : "memory");
     if (!run_qtd_chain(packet_count, wait_ticks)) return 0;
 
@@ -569,6 +571,10 @@ static int ehci_data_transfer(ehci_u8 address, ehci_u8 endpoint,
         actual += requested - remaining;
     }
     *actual_length = actual;
+    if (actual != length) {
+        serial_write_hex("BRIGHTOS_EHCI_ACTUAL_BYTES=", actual);
+        serial_write_hex("BRIGHTOS_EHCI_EXPECTED_BYTES=", length);
+    }
     *toggle ^= (ehci_u8)(packet_count & 1u);
     if (direction_in) {
         memory_copy(data, (const ehci_u8 *)data_dma.virtual_address, actual);
@@ -582,7 +588,7 @@ int ehci_bulk_transfer(ehci_u8 address, ehci_u8 endpoint,
                        ehci_u32 *actual_length)
 {
     return ehci_data_transfer(address, endpoint, max_packet, toggle,
-                              data, length, direction_in, EHCI_WAIT_TICKS, actual_length);
+                              data, length, direction_in, 0u, EHCI_WAIT_TICKS, actual_length);
 }
 
 int ehci_interrupt_in(ehci_u8 address, ehci_u8 endpoint,
@@ -591,6 +597,6 @@ int ehci_interrupt_in(ehci_u8 address, ehci_u8 endpoint,
                       ehci_u32 *actual_length)
 {
     int result = ehci_data_transfer(address, endpoint, max_packet, toggle,
-                                    data, length, 1, 1u, actual_length);
+                                    data, length, 1, 1u, 1u, actual_length);
     return result || (actual_length != (ehci_u32 *)0 && *actual_length != 0u);
 }

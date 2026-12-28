@@ -640,7 +640,10 @@ static int usb_msc_command(usb_device_info_t *device, const u8 *command,
 
     if (!usb_bulk_transfer(device, device->endpoint_out,
                             (u8 *)&cbw, sizeof(cbw), 0, &actual) ||
-        actual != sizeof(cbw)) return 0;
+        actual != sizeof(cbw)) {
+        serial_write("BRIGHTOS_USB_MSC_CBW_TRANSFER_FAILED\n");
+        return 0;
+    }
 
     if (data_length != 0u) {
         if (data == (u8 *)0 ||
@@ -648,7 +651,10 @@ static int usb_msc_command(usb_device_info_t *device, const u8 *command,
                                 direction_in ? device->endpoint_in :
                                                device->endpoint_out,
                                 data, data_length, direction_in, &actual) ||
-            actual != data_length) return 0;
+            actual != data_length) {
+            serial_write("BRIGHTOS_USB_MSC_DATA_TRANSFER_FAILED\n");
+            return 0;
+        }
     }
 
     actual = 0u;
