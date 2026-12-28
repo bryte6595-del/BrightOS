@@ -1,5 +1,6 @@
 #include "keyboard.h"
 #include "interrupts.h"
+#include "usb.h"
 
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -7,6 +8,10 @@ typedef unsigned int u32;
 static u32 shift_down;
 static u32 caps_lock;
 static u32 extended_code;
+#define KEYBOARD_INJECT_QUEUE_SIZE 64u
+static volatile u8 injected_scancodes[KEYBOARD_INJECT_QUEUE_SIZE];
+static volatile u32 injected_head;
+static volatile u32 injected_tail;
 
 static const char normal_map[128] = {
     [0x02] = '1', [0x03] = '2', [0x04] = '3', [0x05] = '4',
@@ -49,13 +54,39 @@ void keyboard_init(void)
     shift_down = 0u;
     caps_lock = 0u;
     extended_code = 0u;
+    injected_head = 0u;
+    injected_tail = 0u;
+}
+
+void keyboard_inject_scancode(u8 scancode)
+{
+    u32 next = (injected_head + 1u) & (KEYBOARD_INJECT_QUEUE_SIZE - 1u);
+    if (next == injected_tail) return;
+    injected_scancodes[injected_head] = scancode;
+    injected_head = next;
+}
+
+static int keyboard_read_injected(void)
+{
+    u8 value;
+    if (injected_tail == injected_head) return -1;
+    value = injected_scancodes[injected_tail];
+    injected_tail = (injected_tail + 1u) & (KEYBOARD_INJECT_QUEUE_SIZE - 1u);
+    return (int)value;
 }
 
 int keyboard_getchar(void)
 {
     int raw;
 
-    while ((raw = keyboard_read_scancode()) >= 0) {
+    for (;;) {
+        raw = keyboard_read_scancode();
+        if (raw < 0) {
+            usb_poll();
+            raw = keyboard_read_scancode();
+            if (raw < 0) raw = keyboard_read_injected();
+        }
+        if (raw < 0) break;
         u8 scancode = (u8)raw;
         u8 code;
 

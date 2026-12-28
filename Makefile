@@ -84,7 +84,7 @@ $(BUILD)/console.o: src/console.c src/console.h src/graphics.h | $(BUILD)
 $(BUILD)/graphics.o: src/graphics.c src/graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/mouse.o: src/mouse.c src/mouse.h | $(BUILD)
+$(BUILD)/mouse.o: src/mouse.c src/mouse.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h src/serial.h src/net.h src/ata.h | $(BUILD)
@@ -111,7 +111,7 @@ $(BUILD)/e1000.o: src/e1000.c src/e1000.h src/pci.h src/serial.h src/dma.h src/p
 $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e1000.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
+$(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/graphics.h | $(BUILD)
