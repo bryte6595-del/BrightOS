@@ -121,9 +121,9 @@ jobs:
           command("sendkey b")
           wait_marker("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED", "File viewer did not return to the file list")
 
-          # BIGTEST.BIN is the sixth entry staged by the headless storage test.
-          command("sendkey 6")
-          wait_marker("BRIGHTOS_DESKTOP_FILE_OPEN_OK", "File Manager could not open the multi-cluster test file")
+          # NEWTXT is a small, readable file created by the headless storage test.
+          command("sendkey 7")
+          wait_marker("BRIGHTOS_DESKTOP_FILE_OPEN_OK", "File Manager could not open the test text file")
           command("sendkey d")
           wait_marker("BRIGHTOS_DESKTOP_FILE_DELETE_CONFIRM", "File Manager did not request delete confirmation")
           command("sendkey d")
