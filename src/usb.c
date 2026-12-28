@@ -20,7 +20,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
-#define UHCI_CLASS 0x0Cu
+#define USB_HOST_UHCI 0u\n#define USB_HOST_EHCI 1u\n#define UHCI_CLASS 0x0Cu
 #define UHCI_SUBCLASS 0x03u
 #define UHCI_PROG_IF 0x00u
 #define UHCI_REG_COMMAND 0x00u
@@ -235,8 +235,6 @@ static int uhci_init(void)
 {
     pci_device_t controller;
     pci_bar_t bar;
-    u32 index;
-
     if (!pci_find_class(UHCI_CLASS, UHCI_SUBCLASS, UHCI_PROG_IF,
                         0u, &controller)) return 0;
     if (!pci_get_bar(&controller, 4u, &bar) || !bar.is_io ||
@@ -269,22 +267,6 @@ static int uhci_init(void)
         serial_write("BRIGHTOS_UHCI_DMA_ALLOC_FAILED\n");
         return 0;
     }
-
-    for (index = 0u; index < USB_MAX_DEVICES; ++index) {
-        u8 *bytes = (u8 *)&devices[index];
-        u32 byte_index;
-        for (byte_index = 0u; byte_index < sizeof(devices[index]); ++byte_index) {
-            bytes[byte_index] = 0u;
-        }
-    }
-    device_count = 0u;
-    keyboard_count = 0u;
-    mouse_count = 0u;
-    storage_count = 0u;
-    next_device_address = 1u;
-    last_usb_poll_tick = 0xFFFFFFFFu;
-    usb_keyboard_input_seen = 0;
-    usb_mouse_input_seen = 0;
 
     if (!uhci_reset()) {
         serial_write("BRIGHTOS_UHCI_RESET_FAILED\n");
@@ -1227,7 +1209,7 @@ void usb_poll(void)
     u32 index;
     u8 report[64];
 
-    if (!uhci_ready) return;
+    if (!uhci_ready && !ehci_is_ready()) return;
     tick = timer_ticks();
     if (tick == last_usb_poll_tick) return;
     last_usb_poll_tick = tick;
