@@ -521,6 +521,9 @@ int fat16_delete_root_file(const char *name)
             for (index = 0u; index < chain_count; ++index) {
                 if (!write_fat_entry(write_clusters[index], 0u)) return 0;
             }
+            if (chain_count > 1u) {
+                serial_write("BRIGHTOS_FAT16_DELETE_MULTICLUSTER_OK\n");
+            }
             return 1;
         }
     }
