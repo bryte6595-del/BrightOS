@@ -264,15 +264,29 @@ static int uhci_port_reset(u32 port_index, int *low_speed)
 
     if ((value & UHCI_PORT_CONNECTED) == 0u) return 0;
 
-    /* Clear latched connect/enable changes, then issue a 50 ms port reset. */
+    /* Clear latched changes, assert reset for 50 ms, then enable the port. */
     outw(port, (u16)(UHCI_PORT_CONNECT_CHANGE |
                      UHCI_PORT_ENABLE_CHANGE | UHCI_PORT_RESET));
     timer_wait_ticks(5u);
-    value = inw(port);
-    outw(port, (u16)(value & (u16)~UHCI_PORT_RESET));
-    timer_wait_ticks(2u);
-    value = inw(port);
 
+    value = inw(port);
+    outw(port, (u16)((value & (u16)~UHCI_PORT_RESET) |
+                     UHCI_PORT_CONNECT_CHANGE |
+                     UHCI_PORT_ENABLE_CHANGE));
+    timer_wait_ticks(2u);
+
+    /* UHCI software explicitly sets Port Enable after reset deassertion. */
+    value = inw(port);
+    if ((value & UHCI_PORT_CONNECTED) != 0u &&
+        (value & UHCI_PORT_ENABLED) == 0u) {
+        outw(port, (u16)(value | UHCI_PORT_ENABLED |
+                         UHCI_PORT_CONNECT_CHANGE |
+                         UHCI_PORT_ENABLE_CHANGE));
+        timer_wait_ticks(1u);
+        value = inw(port);
+    }
+
+    serial_write_hex("BRIGHTOS_UHCI_PORT_STATUS=", value);
     if ((value & UHCI_PORT_CONNECTED) == 0u ||
         (value & UHCI_PORT_ENABLED) == 0u) {
         serial_write_hex("BRIGHTOS_UHCI_PORT_NOT_ENABLED=", port_index + 1u);
