@@ -9,9 +9,13 @@ BrightOS keeps bus discovery separate from device drivers. Filesystems consume a
 | Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28 |
 | AHCI storage | PCI class-code discovery, uncached ABAR mapping, SATA IDENTIFY and bounded read-only LBA48 sector reads; exposed through the common block-device facade | No AHCI writes, NCQ, interrupts or multi-disk selection |
 | Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
-| Keyboard | PS/2 set-1 input | No USB HID |
-| Pointer | PS/2 mouse | No USB HID |
+| Keyboard | PS/2 set-1 input; UHCI USB boot-keyboard descriptor enumeration | USB HID report polling/input delivery not implemented yet |
+| Pointer | PS/2 mouse; UHCI USB boot-mouse descriptor enumeration | USB HID report polling/input delivery not implemented yet |
 | Display | Multiboot linear RGB framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
+
+## USB UHCI host-controller foundation
+
+The UHCI driver discovers class 0C:03:00 controllers, validates the I/O BAR, enables PCI I/O and bus mastering, allocates a 4 KiB-aligned frame list and transfer schedule below 4 GiB, resets root ports, assigns USB device addresses, and reads device/configuration descriptors. It identifies boot HID keyboard, boot HID mouse and bulk-only SCSI mass-storage interfaces from those descriptors. This is enumeration only: HID report polling, keyboard/mouse event delivery, bulk-only mass-storage commands, USB block-device registration and hub support remain future work. The QEMU regression enumerates attached USB boot keyboards and mice.
 
 ## RTL8139 driver model
 

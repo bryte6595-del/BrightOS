@@ -14,6 +14,7 @@
 #include "pci.h"
 #include "process.h"
 #include "net.h"
+#include "usb.h"
 #include "ahci.h"
 #include "graphics.h"
 
@@ -189,9 +190,13 @@ static void shell_execute(const char *command)
         }
         serial_write("BRIGHTOS_SHELL_PCI_OK\n");
     } else if (string_equal(command, "usb")) {
-        shell_write_dec("USB host controllers detected: ",
-                        pci_usb_controller_count());
-        shell_write("USB device communication is not enabled yet.\n");
+        shell_write(usb_controller_available() ?
+                    "UHCI USB host controller: ready\n" :
+                    "UHCI USB host controller: unavailable\n");
+        shell_write_dec("Enumerated USB devices: ", usb_device_count());
+        shell_write_dec("USB keyboards: ", usb_keyboard_count());
+        shell_write_dec("USB mice: ", usb_mouse_count());
+        shell_write_dec("USB mass-storage devices: ", usb_storage_count());
         serial_write("BRIGHTOS_SHELL_USB_OK\n");
     } else if (string_starts_with(command, "dns ") && command[4] != '\0') {
         u8 resolved[4];

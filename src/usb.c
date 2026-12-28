@@ -30,6 +30,7 @@ typedef unsigned int u32;
 #define UHCI_CMD_RUN 0x0001u
 #define UHCI_CMD_RESET 0x0002u
 #define UHCI_CMD_CONFIGURE 0x0040u
+#define UHCI_CMD_MAX_PACKET 0x0080u
 #define UHCI_STATUS_HALTED 0x0020u
 #define UHCI_PORT_CONNECTED 0x0001u
 #define UHCI_PORT_CONNECT_CHANGE 0x0002u
@@ -180,7 +181,7 @@ static int uhci_reset(void)
     outb((u16)(uhci_io_base + UHCI_REG_SOF), 0x40u);
 
     clear_frame_list();
-    command = (u16)(UHCI_CMD_CONFIGURE);
+    command = (u16)(UHCI_CMD_CONFIGURE | UHCI_CMD_MAX_PACKET);
     outw((u16)(uhci_io_base + UHCI_REG_COMMAND), command);
     outw((u16)(uhci_io_base + UHCI_REG_COMMAND),
          (u16)(command | UHCI_CMD_RUN));
@@ -301,10 +302,9 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
         (struct uhci_schedule *)schedule_dma.virtual_address;
     struct uhci_td *tds = (struct uhci_td *)((u8 *)schedule + UHCI_QH_SLOT_SIZE);
     u8 *buffer = (u8 *)transfer_dma.virtual_address;
-    u32 transfer_length = setup->length;
-    u32 packet_count = transfer_length == 0u ? 0u :
-        (transfer_length + max_packet - 1u) / max_packet;
-    u32 td_count = packet_count + 2u;
+    u32 transfer_length;
+    u32 packet_count;
+    u32 td_count;
     u32 index;
     u32 offset = 0u;
     u32 low_speed_flag = low_speed ? (1u << 26) : 0u;
@@ -312,9 +312,14 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
     u32 wait_count;
     int pending;
 
-    if (td_count > UHCI_TD_COUNT || transfer_length > 1024u ||
-        setup == (const struct usb_setup_packet *)0 ||
+    if (setup == (const struct usb_setup_packet *)0 ||
         actual_length == (u32 *)0) return 0;
+    transfer_length = setup->length;
+    packet_count = transfer_length == 0u ? 0u :
+        (transfer_length + max_packet - 1u) / max_packet;
+    td_count = packet_count + 2u;
+    if (td_count > UHCI_TD_COUNT || transfer_length > 1024u ||
+        max_packet == 0u) return 0;
 
     {
         const u8 *setup_bytes = (const u8 *)setup;
@@ -331,8 +336,8 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
             (u32)UHCI_QH_SLOT_SIZE +
             (index + 1u) * (u32)sizeof(struct uhci_td) :
             UHCI_LINK_TERMINATE;
-        tds[index].status = UHCI_TD_ACTIVE | UHCI_TD_RETRY_3 |
-                            low_speed_flag;
+        tds[index].status = 0x000007FFu | UHCI_TD_ACTIVE |
+                            UHCI_TD_RETRY_3 | low_speed_flag;
         tds[index].buffer = 0u;
     }
 

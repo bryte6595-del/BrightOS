@@ -20,8 +20,8 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 | Firmware boot | GRUB Multiboot v1, Legacy BIOS hybrid ISO | UEFI path not yet independently validated |
 | Memory | Multiboot memory map, 4 KiB frame allocator, paging and bounded kernel heap | Physical frames above 4 GiB are not managed |
 | Display | 32-bit RGB linear framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
-| Keyboard | PS/2 keyboard | USB HID not implemented |
-| Pointer | PS/2 mouse | USB HID not implemented |
+| Keyboard | PS/2 keyboard; UHCI USB boot-keyboard descriptor enumeration | USB HID reports are not yet delivered as keystrokes |
+| Pointer | PS/2 mouse; UHCI USB boot-mouse descriptor enumeration | USB HID reports are not yet delivered as pointer events |
 | PCI | Mechanism #1 enumeration, class totals for storage/display/audio/network/USB/bridges, class-based discovery and BAR sizing; `hardware` runtime inventory | PCI is optional; non-PCI boot is tested separately; inventory is detection, not proof of driver support |
 | Storage | Legacy ATA PIO with FAT16 read/write; FAT32 read-only; AHCI SATA IDENTIFY and read-only LBA48 sector reads through the shared block-device interface | One selected disk; no AHCI writes, NVMe, USB mass storage, NTFS, FAT32 long-name writes, nested directories or GPT partition discovery |
 | Network | Polling RTL8139 and Intel 82540EM/e1000; DHCP address acquisition; gateway ARP resolution; UDP DNS A-record lookups; ARP replies and ICMP echo replies | No Wi-Fi, general TCP/UDP sockets, DHCP renewal or full internet application stack |
@@ -38,13 +38,13 @@ The automated QEMU matrix currently covers:
 6. FAT16 root-file creation/replacement, directory creation, multi-cluster write/read, and FAT32 mount/root-list/file-read paths.
 7. Legacy BIOS boot from the generated hybrid ISO and the graphical desktop/file-viewer path.
 
-The current automated checks do not yet cover physical USB devices, USB HID, USB mass storage, Wi-Fi, DNS, general TCP/UDP, FAT32 writes, UEFI boot, or a broad physical-hardware compatibility matrix.
+The current automated checks do not yet cover physical USB devices, USB HID input, USB mass-storage data transfers, Wi-Fi, DNS, general TCP/UDP, FAT32 writes, UEFI boot, or a broad physical-hardware compatibility matrix.
 
 Run the `hardware` shell command in each supported QEMU profile and record its output together with the machine type, CPU model, memory size, framebuffer, PCI inventory, input devices and storage controller. This makes unsupported devices visible instead of silently treating all unknown hardware as equivalent. A passing emulator test certifies only the emulated profile and is not a claim about every physical machine. Physical testing is supplementary, not a blocker for the automated development milestone.
 
 ## Near-term priorities
 
-- Add USB xHCI host-controller support, followed by USB mass storage and USB HID keyboard/mouse support.
+- Complete USB UHCI HID input and mass-storage transfers, then add EHCI/xHCI coverage for USB 2/3 controllers.
 - Complete the network stack with outbound ARP resolution, DNS, general UDP/TCP sockets and Wi-Fi support.
 - Extend FAT32 to safe writes, long filenames, nested directories and GPT partition discovery.
 - Add UEFI boot/GOP support and independently validate it.
