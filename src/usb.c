@@ -63,6 +63,7 @@ typedef unsigned int u32;
 #define USB_MAX_DEVICES 8u
 #define USB_MAX_CONFIG_BYTES 256u
 #define UHCI_TD_COUNT 32u
+#define UHCI_QH_SLOT_SIZE 16u
 
 struct uhci_qh {
     u32 horizontal;
@@ -78,6 +79,7 @@ struct uhci_td {
 
 struct uhci_schedule {
     struct uhci_qh queue_head;
+    u32 queue_head_padding[2];
     struct uhci_td descriptors[UHCI_TD_COUNT];
 } __attribute__((packed, aligned(16)));
 
@@ -120,11 +122,6 @@ static u32 mouse_count;
 static u32 storage_count;
 static u8 next_device_address;
 
-static void outb(u16 port, u8 value)
-{
-    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
-}
-
 static void outw(u16 port, u16 value)
 {
     __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
@@ -139,13 +136,6 @@ static u16 inw(u16 port)
 {
     u16 value;
     __asm__ volatile ("inw %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-
-static u32 inl(u16 port)
-{
-    u32 value;
-    __asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
 
@@ -329,11 +319,11 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
 
     schedule->queue_head.horizontal = UHCI_LINK_TERMINATE;
     schedule->queue_head.element = schedule_dma.physical_address +
-                                  (u32)sizeof(struct uhci_qh);
+                                  (u32)UHCI_QH_SLOT_SIZE;
     for (index = 0u; index < td_count; ++index) {
         tds[index].link = index + 1u < td_count ?
             schedule_dma.physical_address +
-            (u32)sizeof(struct uhci_qh) +
+            (u32)UHCI_QH_SLOT_SIZE +
             (index + 1u) * (u32)sizeof(struct uhci_td) :
             UHCI_LINK_TERMINATE;
         tds[index].status = UHCI_TD_ACTIVE | UHCI_TD_RETRY_3 |
@@ -518,14 +508,15 @@ static int usb_enumerate_port(u32 port_index)
     u32 actual = 0u;
     u16 total_length;
     u8 low_speed = 0u;
+    int port_low_speed = 0;
     u8 max_packet = 8u;
     u8 address;
     u8 configuration_value;
     usb_device_info_t *device;
-    u32 index;
 
     if (device_count >= USB_MAX_DEVICES ||
-        !uhci_port_reset(port_index, (int *)&low_speed)) return 0;
+        !uhci_port_reset(port_index, &port_low_speed)) return 0;
+    low_speed = (u8)(port_low_speed != 0);
 
     if (!usb_get_descriptor(0u, low_speed, 8u, USB_DESC_DEVICE, 0u,
                             first_packet, sizeof(first_packet), &actual) ||
@@ -623,9 +614,6 @@ static int usb_enumerate_port(u32 port_index)
                device->interface_protocol == USB_MSC_PROTOCOL_BULK_ONLY) {
         ++storage_count;
         serial_write("BRIGHTOS_USB_MASS_STORAGE_DETECTED\n");
-    }
-    for (index = 0u; index < 1u; ++index) {
-        (void)index;
     }
     serial_write("BRIGHTOS_USB_DEVICE_ENUMERATED\n");
     return 1;

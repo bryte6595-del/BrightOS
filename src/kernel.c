@@ -26,6 +26,7 @@
 #include "ahci.h"
 #include "desktop.h"
 #include "net.h"
+#include "usb.h"
 
 typedef unsigned int u32;
 
@@ -209,6 +210,11 @@ void kernel_main(u32 multiboot_magic, u32 multiboot_info)
 
     interrupts_init();
     serial_write("IDT: exception and IRQ gates installed.\n");
+    if (usb_init()) {
+        serial_write("BRIGHTOS_USB_HOST_READY\n");
+    } else {
+        serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE_CONTINUING\n");
+    }
     serial_write("PIC: remapped; PIT: 100 Hz; keyboard IRQ enabled.\n");
 
     if (!interrupts_self_test() || !syscall_self_test()) {
