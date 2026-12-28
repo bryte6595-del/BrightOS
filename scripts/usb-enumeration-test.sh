@@ -18,8 +18,10 @@ set +e
     sleep 10
     printf 'quit\n'
 } | timeout 25s qemu-system-i386 \
-    -machine pc -m 128M -display none -usb \
-    -device usb-kbd -device usb-mouse \
+    -machine pc,usb=off -m 128M -display none \
+    -device piix3-usb-uhci,id=uhci \
+    -device usb-kbd,bus=uhci.0,port=1 \
+    -device usb-mouse,bus=uhci.0,port=2 \
     -kernel "$KERNEL_PATH" \
     -serial "file:$LOG_PATH" -monitor stdio \
     -no-reboot -no-shutdown >"$MONITOR_LOG" 2>&1
