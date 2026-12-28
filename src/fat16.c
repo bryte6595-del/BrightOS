@@ -425,6 +425,122 @@ static int write_fat_entry(u32 cluster, u16 value)
 }
 
 
+
+/*
+ * Delete a regular file from the FAT16 root directory.
+ * Validate the complete cluster chain before changing on-disk metadata.
+ */
+/*
+ * Delete a regular file from the FAT16 root directory.
+ *
+ * The FAT reader shares sector_buffer with directory operations. Preserve the
+ * directory location and first cluster before reading the FAT, and re-read the
+ * directory sector before marking the entry deleted. This prevents a FAT read
+ * from accidentally replacing the directory data held in the shared buffer.
+ *
+ * Deletion is deliberately bounded to the same 128-cluster limit as writes.
+ * Refuse malformed, cyclic, free, reserved, or bad-cluster chains before
+ * changing on-disk metadata.
+ */
+int fat16_delete_root_file(const char *name)
+{
+    u8 short_name[11];
+    u32 sector_index;
+
+    if (!mounted || name == (const char *)0 ||
+        !make_short_name(name, short_name)) return 0;
+
+    for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
+        u32 entry_index;
+        u32 directory_lba = volume_start_lba + first_root_sector + sector_index;
+
+        if (!blockdev_read_sector(directory_lba, sector_buffer)) return 0;
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            u8 *entry = &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+            u32 index;
+            u32 first_cluster;
+            u32 file_size;
+            u32 cluster_bytes;
+            u32 required_clusters;
+            u32 cluster;
+            u32 chain_count = 0u;
+            u32 entry_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
+            int matches = 1;
+
+            if (entry[0] == FAT16_END_OF_DIR) return 0;
+            if (!is_regular_file(entry)) continue;
+
+            for (index = 0u; index < 11u; ++index) {
+                if (entry[index] != short_name[index]) {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (!matches) continue;
+
+            first_cluster = read_u16(&entry[26]);
+            file_size = read_u32(&entry[28]);
+            cluster_bytes = sectors_per_cluster * FAT16_SECTOR_SIZE;
+            required_clusters = file_size == 0u ? 0u :
+                (file_size + cluster_bytes - 1u) / cluster_bytes;
+            if (required_clusters > FAT16_WRITE_MAX_CLUSTERS ||
+                (file_size != 0u && first_cluster == 0u)) return 0;
+            cluster = first_cluster;
+
+            /* Collect and validate the complete chain before any writes. */
+            while (cluster != 0u) {
+                u16 next_cluster;
+
+                if (chain_count >= FAT16_WRITE_MAX_CLUSTERS ||
+                    cluster < 2u || cluster >= cluster_count + 2u ||
+                    !read_fat_entry(cluster, &next_cluster) ||
+                    next_cluster == 0u || next_cluster == 1u ||
+                    next_cluster == FAT16_BAD_CLUSTER) {
+                    return 0;
+                }
+
+                write_clusters[chain_count++] = (u16)cluster;
+
+                if (next_cluster >= FAT16_EOC_MIN) {
+                    cluster = 0u;
+                } else {
+                    if (next_cluster < 2u ||
+                        next_cluster >= cluster_count + 2u) return 0;
+                    cluster = next_cluster;
+                }
+            }
+
+            if (chain_count < required_clusters) return 0;
+
+            /* Re-read and verify the directory entry after FAT inspection. */
+            if (!blockdev_read_sector(directory_lba, sector_buffer)) return 0;
+            entry = &sector_buffer[entry_offset];
+            if (!is_regular_file(entry) ||
+                read_u16(&entry[26]) != first_cluster) return 0;
+            for (index = 0u; index < 11u; ++index) {
+                if (entry[index] != short_name[index]) return 0;
+            }
+
+            entry[0] = FAT16_DELETED;
+            if (!blockdev_write_sector(directory_lba, sector_buffer)) return 0;
+
+            /* A failed FAT update can leak space, but cannot leave a live
+             * directory entry pointing at clusters that were already freed. */
+            for (index = 0u; index < chain_count; ++index) {
+                if (!write_fat_entry(write_clusters[index], 0u)) return 0;
+            }
+            if (chain_count > 1u) {
+                serial_write("BRIGHTOS_FAT16_DELETE_MULTICLUSTER_OK\n");
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Batch allocated-chain metadata updates into one write per affected FAT sector. */
 static int write_cluster_chain(const u16 *clusters, u32 count, int clear)
 {
