@@ -622,7 +622,6 @@ static int usb_enumerate_port(u32 port_index)
 int usb_init(void)
 {
     u32 port;
-    int enumerated = 0;
 
     uhci_ready = 0;
     device_count = 0u;
@@ -637,7 +636,7 @@ int usb_init(void)
     uhci_ready = 1;
 
     for (port = 0u; port < 2u; ++port) {
-        if (usb_enumerate_port(port)) ++enumerated;
+        (void)usb_enumerate_port(port);
     }
 
     serial_write_hex("BRIGHTOS_USB_DEVICE_COUNT=", device_count);
