@@ -9,13 +9,15 @@ BrightOS keeps bus discovery separate from device drivers. Filesystems consume a
 | Legacy IDE storage | ATA PIO across primary/secondary channels and master/slave positions | One selected drive, LBA28 |
 | AHCI storage | PCI class-code discovery, uncached ABAR mapping, SATA IDENTIFY and bounded read-only LBA48 sector reads; exposed through the common block-device facade | No AHCI writes, NCQ, interrupts or multi-disk selection |
 | Ethernet | RTL8139 10/100 and Intel 82540EM/e1000 PCI drivers | Polling only, 32-bit DMA, no interrupt path; e1000 support currently targets 8086:100E |
-| Keyboard | PS/2 set-1 input; UHCI USB boot-keyboard descriptor enumeration | USB HID report polling/input delivery not implemented yet |
-| Pointer | PS/2 mouse; UHCI USB boot-mouse descriptor enumeration | USB HID report polling/input delivery not implemented yet |
+| Keyboard | PS/2 set-1 and UHCI USB boot-keyboard HID reports translated into set-1 input | USB 1.1 UHCI only; no EHCI/xHCI or hubs |
+| Pointer | PS/2 mouse and UHCI USB boot-mouse HID reports translated into pointer events | USB 1.1 UHCI only; no EHCI/xHCI or hubs |
 | Display | Multiboot linear RGB framebuffer and VGA/text fallback | No UEFI GOP or accelerated GPU driver |
 
-## USB UHCI host-controller foundation
+## USB UHCI host-controller and device support
 
-The UHCI driver discovers class 0C:03:00 controllers, validates the I/O BAR, enables PCI I/O and bus mastering, allocates a 4 KiB-aligned frame list and transfer schedule below 4 GiB, resets root ports, assigns USB device addresses, and reads device/configuration descriptors. It identifies boot HID keyboard, boot HID mouse and bulk-only SCSI mass-storage interfaces from those descriptors. This is enumeration only: HID report polling, keyboard/mouse event delivery, bulk-only mass-storage commands, USB block-device registration and hub support remain future work. The QEMU regression enumerates attached USB boot keyboards and mice.
+The UHCI driver discovers class 0C:03:00 controllers, validates the I/O BAR, enables PCI I/O and bus mastering, allocates a 4 KiB-aligned frame list and transfer schedule below 4 GiB, resets root ports, assigns USB device addresses, and reads device/configuration descriptors. Control transfers support device/configuration requests and HID class setup. Interrupt transfers poll boot-protocol HID keyboards and mice; keyboard reports are translated into the existing set-1 input path, while mouse reports enter the existing pointer-event queue. The mass-storage driver implements USB Bulk-Only Transport with SCSI INQUIRY, READ CAPACITY(10), READ(10) and WRITE(10), registers a 512-byte USB disk through the shared block-device facade, and mounts FAT16 from that device. QEMU regression tests exercise direct-root-port USB keyboard and mouse input, plus USB flash-drive FAT16 file read, create, write and readback.
+
+This implementation currently targets UHCI 1.1 full/low-speed devices. EHCI high-speed USB 2.0, xHCI USB 3.x, USB hubs, hotplug/removal recovery, multiple simultaneous mass-storage devices, and physical-device validation remain future work.
 
 ## RTL8139 driver model
 
@@ -51,7 +53,7 @@ The PCI layer sizes I/O, 32-bit MMIO and 64-bit MMIO BARs while temporarily disa
 
 Next driver milestones:
 
-1. USB xHCI host-controller initialization, followed by USB mass storage and USB HID keyboard/mouse support.
+1. EHCI high-speed USB 2.0 support, USB hub topology, then xHCI USB 3.x support.
 2. ARP cache-based outbound resolution, DNS and a general UDP/TCP socket layer.
 3. Wi-Fi device support and a usable network configuration path.
 4. UEFI boot/GOP support, followed by broader physical-machine validation.
