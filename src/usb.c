@@ -1232,6 +1232,11 @@ int usb_init(void)
     serial_write_hex("BRIGHTOS_USB_KEYBOARD_COUNT=", keyboard_count);
     serial_write_hex("BRIGHTOS_USB_MOUSE_COUNT=", mouse_count);
     serial_write_hex("BRIGHTOS_USB_STORAGE_COUNT=", storage_count);
+    if (storage_count != 0u && usb_storage_sectors != 0u) {
+        if (blockdev_register_usb(usb_storage_sectors)) {
+            serial_write("BRIGHTOS_USB_BLOCKDEV_REGISTERED\\n");
+        }
+    }
     serial_write("BRIGHTOS_USB_ENUM_OK\n");
     return 1;
 }
