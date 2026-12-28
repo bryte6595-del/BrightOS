@@ -661,7 +661,7 @@ static int usb_msc_command(usb_device_info_t *device, const u8 *command,
 
 static int usb_msc_initialize(usb_device_info_t *device)
 {
-    u8 inquiry_cdb[6] = { USB_SCSI_INQUIRY, 0u, 0u, 36u, 0u, 0u };
+    u8 inquiry_cdb[6] = { USB_SCSI_INQUIRY, 0u, 0u, 0u, 36u, 0u };
     u8 capacity_cdb[10] = { USB_SCSI_READ_CAPACITY, 0u, 0u, 0u, 0u,
                             0u, 0u, 0u, 0u, 0u };
     u8 inquiry[36];
