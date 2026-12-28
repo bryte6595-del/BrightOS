@@ -658,9 +658,12 @@ static int usb_msc_command(usb_device_info_t *device, const u8 *command,
     }
 
     actual = 0u;
-    if (!uhci_bulk_transfer(device, device->endpoint_in,
-                            (u8 *)&csw, sizeof(csw), 1, &actual) ||
-        actual != sizeof(csw)) return 0;
+    if (!usb_bulk_transfer(device, device->endpoint_in,
+                           (u8 *)&csw, sizeof(csw), 1, &actual) ||
+        actual != sizeof(csw)) {
+        serial_write("BRIGHTOS_USB_MSC_CSW_TRANSFER_FAILED\\n");
+        return 0;
+    }
     if (csw.signature != USB_MSC_CSW_SIGNATURE ||
         csw.tag != cbw.tag || csw.status != 0u) {
         serial_write("BRIGHTOS_USB_MSC_CSW_FAILED\n");
