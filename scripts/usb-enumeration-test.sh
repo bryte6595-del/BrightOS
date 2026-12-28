@@ -15,7 +15,10 @@ test -s "$KERNEL_PATH"
 
 set +e
 {
-    sleep 10
+    sleep 5
+    printf 'sendkey a\n'
+    printf 'mouse_move 10 10\n'
+    sleep 2
     printf 'quit\n'
 } | timeout 25s qemu-system-i386 \
     -machine pc,usb=off -m 128M -display none \
@@ -30,7 +33,7 @@ set -e
 
 cat "$LOG_PATH"
 for marker in BRIGHTOS_UHCI_READY BRIGHTOS_USB_HID_KEYBOARD_DETECTED \
-              BRIGHTOS_USB_HID_MOUSE_DETECTED BRIGHTOS_USB_ENUM_OK; do
+              BRIGHTOS_USB_HID_MOUSE_DETECTED BRIGHTOS_USB_ENUM_OK BRIGHTOS_USB_KEYBOARD_INPUT_OK BRIGHTOS_USB_MOUSE_INPUT_OK; do
     grep -q "$marker" "$LOG_PATH" || {
         echo "ERROR: USB enumeration marker missing: $marker" >&2
         cat "$MONITOR_LOG" >&2

@@ -50,6 +50,8 @@ typedef unsigned int u32;
 #define USB_REQ_GET_DESCRIPTOR 6u
 #define USB_REQ_SET_ADDRESS 5u
 #define USB_REQ_SET_CONFIGURATION 9u
+#define USB_REQ_SET_IDLE 10u
+#define USB_REQ_SET_PROTOCOL 11u
 #define USB_DESC_DEVICE 1u
 #define USB_DESC_CONFIGURATION 2u
 #define USB_DESC_INTERFACE 4u
@@ -104,6 +106,13 @@ typedef struct usb_device_info {
     u8 interface_protocol;
     u8 endpoint_in;
     u8 endpoint_out;
+    u8 endpoint_in_attributes;
+    u8 endpoint_out_attributes;
+    u8 endpoint_in_interval;
+    u8 endpoint_out_interval;
+    u8 in_toggle;
+    u8 previous_keyboard_report[8];
+    u8 previous_mouse_buttons;
     u16 max_packet_in;
     u16 max_packet_out;
     u16 vendor_id;
@@ -122,6 +131,9 @@ static u32 keyboard_count;
 static u32 mouse_count;
 static u32 storage_count;
 static u8 next_device_address;
+static u32 last_usb_poll_tick;
+static int usb_keyboard_input_seen;
+static int usb_mouse_input_seen;
 
 static void outb(u16 port, u8 value)
 {
@@ -246,6 +258,9 @@ static int uhci_init(void)
     mouse_count = 0u;
     storage_count = 0u;
     next_device_address = 1u;
+    last_usb_poll_tick = 0xFFFFFFFFu;
+    usb_keyboard_input_seen = 0;
+    usb_mouse_input_seen = 0;
 
     if (!uhci_reset()) {
         serial_write("BRIGHTOS_UHCI_RESET_FAILED\n");
@@ -515,12 +530,16 @@ static void usb_parse_configuration(usb_device_info_t *device,
             u8 attributes = configuration[offset + 3u];
             u16 max_packet = (u16)(configuration[offset + 4u] |
                                    ((u16)configuration[offset + 5u] << 8));
-            if ((attributes & 3u) == 2u) {
+            if ((attributes & 3u) == 2u || (attributes & 3u) == 3u) {
                 if ((endpoint_address & 0x80u) != 0u) {
                     device->endpoint_in = endpoint_address;
+                    device->endpoint_in_attributes = (u8)(attributes & 3u);
+                    device->endpoint_in_interval = configuration[offset + 6u];
                     device->max_packet_in = (u16)(max_packet & 0x07FFu);
                 } else {
                     device->endpoint_out = endpoint_address;
+                    device->endpoint_out_attributes = (u8)(attributes & 3u);
+                    device->endpoint_out_interval = configuration[offset + 6u];
                     device->max_packet_out = (u16)(max_packet & 0x07FFu);
                 }
             }
@@ -621,6 +640,24 @@ static int usb_enumerate_port(u32 port_index)
 
     device->configuration = configuration_value;
     device->present = 1u;
+    if (device->interface_class == USB_CLASS_HID &&
+        device->interface_subclass == USB_HID_SUBCLASS_BOOT) {
+        struct usb_setup_packet hid_setup;
+        u32 hid_actual = 0u;
+        hid_setup.request_type = 0x21u;
+        hid_setup.request = USB_REQ_SET_PROTOCOL;
+        hid_setup.value = 0u;
+        hid_setup.index = device->interface_number;
+        hid_setup.length = 0u;
+        if (!uhci_control_transfer(address, low_speed, max_packet,
+                                   &hid_setup, (u8 *)0, &hid_actual)) {
+            serial_write("BRIGHTOS_USB_HID_SET_PROTOCOL_UNAVAILABLE\\n");
+        }
+        hid_setup.request = USB_REQ_SET_IDLE;
+        hid_setup.value = 0u;
+        (void)uhci_control_transfer(address, low_speed, max_packet,
+                                    &hid_setup, (u8 *)0, &hid_actual);
+    }
     ++device_count;
 
     serial_write_hex("BRIGHTOS_USB_DEVICE_ADDRESS=", address);
@@ -646,6 +683,254 @@ static int usb_enumerate_port(u32 port_index)
     }
     serial_write("BRIGHTOS_USB_DEVICE_ENUMERATED\n");
     return 1;
+}
+
+
+static int uhci_interrupt_in(usb_device_info_t *device, u8 *report,
+                             u32 requested_length, u32 *actual_length)
+{
+    struct uhci_schedule *schedule =
+        (struct uhci_schedule *)schedule_dma.virtual_address;
+    struct uhci_td *tds = (struct uhci_td *)((u8 *)schedule + UHCI_QH_SLOT_SIZE);
+    u32 *frames = (u32 *)frame_list_dma.virtual_address;
+    u32 index;
+    u32 status;
+    u32 actual;
+    u32 low_speed_flag = device->low_speed != 0u ? (1u << 26) : 0u;
+
+    if (device == (usb_device_info_t *)0 || report == (u8 *)0 ||
+        actual_length == (u32 *)0 || requested_length == 0u ||
+        requested_length > 64u || device->endpoint_in == 0u) return 0;
+
+    schedule->queue_head.horizontal = UHCI_LINK_TERMINATE;
+    schedule->queue_head.element = schedule_dma.physical_address +
+                                   UHCI_QH_SLOT_SIZE;
+    tds[0].link = UHCI_LINK_TERMINATE;
+    tds[0].status = 0x000007FFu | UHCI_TD_ACTIVE | UHCI_TD_RETRY_3 |
+                    low_speed_flag;
+    tds[0].token = uhci_td_token(USB_PID_IN, device->address,
+                                 (u8)(device->endpoint_in & 0x0Fu),
+                                 device->in_toggle, requested_length);
+    tds[0].buffer = transfer_dma.physical_address;
+    memory_barrier();
+
+    for (index = 0u; index < 1024u; ++index) {
+        frames[index] = schedule_dma.physical_address | UHCI_LINK_QH;
+    }
+    memory_barrier();
+    timer_wait_ticks(1u);
+
+    status = tds[0].status;
+    clear_frame_list();
+    schedule->queue_head.element = UHCI_LINK_TERMINATE;
+    memory_barrier();
+
+    if ((status & UHCI_TD_ACTIVE) != 0u ||
+        (status & UHCI_TD_ERROR_MASK) != 0u) return 0;
+
+    actual = status & 0x7FFu;
+    if (actual != 0x7FFu) actual += 1u;
+    else actual = 0u;
+    if (actual > requested_length) actual = requested_length;
+
+    for (index = 0u; index < actual; ++index) {
+        report[index] = ((u8 *)transfer_dma.virtual_address)[index];
+    }
+    *actual_length = actual;
+    if (actual != 0u) device->in_toggle ^= 1u;
+    return actual != 0u;
+}
+
+static int hid_key_scancode(u8 usage, u8 *scancode, u8 *extended)
+{
+    static const u8 letters[26] = {
+        0x1Eu, 0x30u, 0x2Eu, 0x20u, 0x12u, 0x21u, 0x22u, 0x23u,
+        0x17u, 0x24u, 0x25u, 0x26u, 0x32u, 0x31u, 0x18u, 0x19u,
+        0x10u, 0x13u, 0x1Fu, 0x14u, 0x16u, 0x2Fu, 0x11u, 0x2Du,
+        0x15u, 0x2Cu
+    };
+    static const u8 digits[10] = {
+        0x02u, 0x03u, 0x04u, 0x05u, 0x06u,
+        0x07u, 0x08u, 0x09u, 0x0Au, 0x0Bu
+    };
+    *extended = 0u;
+    if (usage >= 4u && usage <= 29u) {
+        *scancode = letters[usage - 4u];
+        return 1;
+    }
+    if (usage >= 30u && usage <= 39u) {
+        *scancode = digits[usage - 30u];
+        return 1;
+    }
+    switch (usage) {
+    case 40u: *scancode = 0x1Cu; return 1;
+    case 41u: *scancode = 0x01u; return 1;
+    case 42u: *scancode = 0x0Eu; return 1;
+    case 43u: *scancode = 0x0Fu; return 1;
+    case 44u: *scancode = 0x39u; return 1;
+    case 45u: *scancode = 0x0Cu; return 1;
+    case 46u: *scancode = 0x0Du; return 1;
+    case 47u: *scancode = 0x1Au; return 1;
+    case 48u: *scancode = 0x1Bu; return 1;
+    case 49u: *scancode = 0x2Bu; return 1;
+    case 51u: *scancode = 0x27u; return 1;
+    case 52u: *scancode = 0x28u; return 1;
+    case 53u: *scancode = 0x29u; return 1;
+    case 54u: *scancode = 0x33u; return 1;
+    case 55u: *scancode = 0x34u; return 1;
+    case 56u: *scancode = 0x35u; return 1;
+    case 57u: *scancode = 0x3Au; return 1;
+    case 58u: *scancode = 0x3Bu; return 1;
+    case 59u: *scancode = 0x3Cu; return 1;
+    case 60u: *scancode = 0x3Du; return 1;
+    case 61u: *scancode = 0x3Eu; return 1;
+    case 62u: *scancode = 0x3Fu; return 1;
+    case 63u: *scancode = 0x40u; return 1;
+    case 64u: *scancode = 0x41u; return 1;
+    case 65u: *scancode = 0x42u; return 1;
+    case 66u: *scancode = 0x43u; return 1;
+    case 67u: *scancode = 0x44u; return 1;
+    case 68u: *scancode = 0x57u; return 1;
+    case 69u: *scancode = 0x58u; return 1;
+    case 73u: *scancode = 0x52u; *extended = 1u; return 1;
+    case 74u: *scancode = 0x47u; *extended = 1u; return 1;
+    case 75u: *scancode = 0x49u; *extended = 1u; return 1;
+    case 76u: *scancode = 0x53u; *extended = 1u; return 1;
+    case 77u: *scancode = 0x4Fu; *extended = 1u; return 1;
+    case 78u: *scancode = 0x51u; *extended = 1u; return 1;
+    case 79u: *scancode = 0x4Du; *extended = 1u; return 1;
+    case 80u: *scancode = 0x4Bu; *extended = 1u; return 1;
+    case 81u: *scancode = 0x50u; *extended = 1u; return 1;
+    case 82u: *scancode = 0x48u; *extended = 1u; return 1;
+    default: return 0;
+    }
+}
+
+static void usb_keyboard_report(usb_device_info_t *device, const u8 *report)
+{
+    static const u8 modifier_codes[8] = {
+        0x1Du, 0x2Au, 0x38u, 0x5Bu, 0x1Du, 0x36u, 0x38u, 0x5Cu
+    };
+    static const u8 modifier_extended[8] = {
+        0u, 0u, 0u, 1u, 1u, 0u, 1u, 1u
+    };
+    u32 index;
+    int changed = 0;
+
+    for (index = 0u; index < 8u; ++index) {
+        u8 mask = (u8)(1u << index);
+        int was_down = (device->previous_keyboard_report[0] & mask) != 0u;
+        int is_down = (report[0] & mask) != 0u;
+        if (was_down != is_down) {
+            u8 code = modifier_codes[index];
+            if (modifier_extended[index] != 0u) keyboard_inject_scancode(0xE0u);
+            keyboard_inject_scancode(is_down ? code : (u8)(code | 0x80u));
+            changed = 1;
+        }
+    }
+
+    for (index = 2u; index < 8u; ++index) {
+        u8 old_usage = device->previous_keyboard_report[index];
+        u32 current_index;
+        int still_down = 0;
+        u8 code;
+        u8 extended;
+        if (old_usage < 4u) continue;
+        for (current_index = 2u; current_index < 8u; ++current_index) {
+            if (report[current_index] == old_usage) still_down = 1;
+        }
+        if (!still_down && hid_key_scancode(old_usage, &code, &extended)) {
+            if (extended != 0u) keyboard_inject_scancode(0xE0u);
+            keyboard_inject_scancode((u8)(code | 0x80u));
+            changed = 1;
+        }
+    }
+
+    for (index = 2u; index < 8u; ++index) {
+        u8 new_usage = report[index];
+        u32 old_index;
+        int was_down = 0;
+        u8 code;
+        u8 extended;
+        if (new_usage < 4u) continue;
+        for (old_index = 2u; old_index < 8u; ++old_index) {
+            if (device->previous_keyboard_report[old_index] == new_usage)
+                was_down = 1;
+        }
+        if (!was_down && hid_key_scancode(new_usage, &code, &extended)) {
+            if (extended != 0u) keyboard_inject_scancode(0xE0u);
+            keyboard_inject_scancode(code);
+            changed = 1;
+        }
+    }
+
+    for (index = 0u; index < 8u; ++index) {
+        device->previous_keyboard_report[index] = report[index];
+    }
+    if (changed && !usb_keyboard_input_seen) {
+        usb_keyboard_input_seen = 1;
+        serial_write("BRIGHTOS_USB_KEYBOARD_INPUT_OK\\n");
+    }
+}
+
+static void usb_mouse_report(usb_device_info_t *device, const u8 *report,
+                             u32 length)
+{
+    u8 buttons;
+    int dx;
+    int dy;
+    if (length < 3u) return;
+    buttons = (u8)(report[0] & 7u);
+    dx = (int)(signed char)report[1];
+    dy = -(int)(signed char)report[2];
+    if (dx != 0 || dy != 0 || buttons != device->previous_mouse_buttons) {
+        mouse_inject_event(dx, dy, buttons);
+        device->previous_mouse_buttons = buttons;
+        if (!usb_mouse_input_seen) {
+            usb_mouse_input_seen = 1;
+            serial_write("BRIGHTOS_USB_MOUSE_INPUT_OK\\n");
+        }
+    }
+}
+
+void usb_poll(void)
+{
+    u32 tick;
+    u32 index;
+    u8 report[64];
+
+    if (!uhci_ready) return;
+    tick = timer_ticks();
+    if (tick == last_usb_poll_tick) return;
+    last_usb_poll_tick = tick;
+
+    for (index = 0u; index < device_count; ++index) {
+        usb_device_info_t *device = &devices[index];
+        u32 actual = 0u;
+        u32 requested;
+        if (device->present == 0u || device->interface_class != USB_CLASS_HID ||
+            device->interface_subclass != USB_HID_SUBCLASS_BOOT ||
+            device->endpoint_in_attributes != 3u ||
+            device->max_packet_in == 0u) continue;
+
+        requested = device->max_packet_in;
+        if (requested > sizeof(report)) requested = sizeof(report);
+        if (!uhci_interrupt_in(device, report, requested, &actual)) continue;
+
+        if (device->interface_protocol == USB_HID_PROTOCOL_KEYBOARD &&
+            actual >= 8u) {
+            int rollover = 0;
+            u32 key_index;
+            for (key_index = 2u; key_index < 8u; ++key_index) {
+                if (report[key_index] >= 1u && report[key_index] <= 3u)
+                    rollover = 1;
+            }
+            if (!rollover) usb_keyboard_report(device, report);
+        } else if (device->interface_protocol == USB_HID_PROTOCOL_MOUSE &&
+                   actual >= 3u) {
+            usb_mouse_report(device, report, actual);
+        }
+    }
 }
 
 int usb_init(void)
