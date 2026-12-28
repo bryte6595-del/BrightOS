@@ -122,6 +122,11 @@ static u32 mouse_count;
 static u32 storage_count;
 static u8 next_device_address;
 
+static void outb(u16 port, u8 value)
+{
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
 static void outw(u16 port, u16 value)
 {
     __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
@@ -294,7 +299,7 @@ static int uhci_control_transfer(u8 address, u8 low_speed, u8 max_packet,
 {
     struct uhci_schedule *schedule =
         (struct uhci_schedule *)schedule_dma.virtual_address;
-    struct uhci_td *tds = schedule->descriptors;
+    struct uhci_td *tds = (struct uhci_td *)((u8 *)schedule + UHCI_QH_SLOT_SIZE);
     u8 *buffer = (u8 *)transfer_dma.virtual_address;
     u32 transfer_length = setup->length;
     u32 packet_count = transfer_length == 0u ? 0u :
