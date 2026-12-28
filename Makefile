@@ -200,6 +200,7 @@ check: kernel verify smoke-tools
 	@bash scripts/fat32-smoke-test.sh $(KERNEL)
 	@bash scripts/usb-enumeration-test.sh $(KERNEL)
 	@bash scripts/usb-storage-test.sh $(KERNEL)
+	@bash scripts/ehci-storage-test.sh $(KERNEL)
 
 run: kernel
 	qemu-system-i386 -machine pc -m 128M -kernel $(KERNEL)
