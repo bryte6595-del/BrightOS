@@ -114,7 +114,7 @@ $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e10
 $(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/graphics.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/usb.h src/graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)
@@ -126,7 +126,7 @@ $(BUILD)/paging.o: src/paging.c src/paging.h src/pmm.h | $(BUILD)
 $(BUILD)/ata.o: src/ata.c src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/blockdev.o: src/blockdev.c src/blockdev.h src/ata.h src/ahci.h | $(BUILD)
+$(BUILD)/blockdev.o: src/blockdev.c src/blockdev.h src/ata.h src/ahci.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/fat16.o: src/fat16.c src/fat16.h src/blockdev.h | $(BUILD)
@@ -196,6 +196,7 @@ check: kernel verify smoke-tools
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 	@bash scripts/fat32-smoke-test.sh $(KERNEL)
 	@bash scripts/usb-enumeration-test.sh $(KERNEL)
+	@bash scripts/usb-storage-test.sh $(KERNEL)
 
 run: kernel
 	qemu-system-i386 -machine pc -m 128M -kernel $(KERNEL)

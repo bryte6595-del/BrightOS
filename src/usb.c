@@ -152,6 +152,8 @@ static int usb_mouse_input_seen;
 static u32 usb_storage_device_index;
 static u32 usb_storage_sectors;
 static u32 usb_msc_tag;
+static int usb_storage_read_seen;
+static int usb_storage_write_seen;
 
 static int usb_msc_initialize(usb_device_info_t *device);
 
@@ -1217,6 +1219,8 @@ int usb_init(void)
     usb_storage_device_index = 0xFFFFFFFFu;
     usb_storage_sectors = 0u;
     usb_msc_tag = 0u;
+    usb_storage_read_seen = 0;
+    usb_storage_write_seen = 0;
 
     if (!uhci_init()) {
         serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE\n");
@@ -1234,7 +1238,7 @@ int usb_init(void)
     serial_write_hex("BRIGHTOS_USB_STORAGE_COUNT=", storage_count);
     if (storage_count != 0u && usb_storage_sectors != 0u) {
         if (blockdev_register_usb(usb_storage_sectors)) {
-            serial_write("BRIGHTOS_USB_BLOCKDEV_REGISTERED\\n");
+            serial_write("BRIGHTOS_USB_BLOCKDEV_REGISTERED\n");
         }
     }
     serial_write("BRIGHTOS_USB_ENUM_OK\n");
@@ -1254,8 +1258,13 @@ int usb_storage_read_sector(unsigned int lba, unsigned char *buffer)
     cdb[3] = (u8)(lba >> 16);
     cdb[4] = (u8)(lba >> 8);
     cdb[5] = (u8)lba;
-    return device->msc_ready != 0u &&
-           usb_msc_command(device, cdb, sizeof(cdb), buffer, 512u, 1);
+    if (device->msc_ready == 0u ||
+        !usb_msc_command(device, cdb, sizeof(cdb), buffer, 512u, 1)) return 0;
+    if (!usb_storage_read_seen) {
+        usb_storage_read_seen = 1;
+        serial_write("BRIGHTOS_USB_STORAGE_READ_OK\n");
+    }
+    return 1;
 }
 
 int usb_storage_write_sector(unsigned int lba, const unsigned char *buffer)
@@ -1270,9 +1279,14 @@ int usb_storage_write_sector(unsigned int lba, const unsigned char *buffer)
     cdb[3] = (u8)(lba >> 16);
     cdb[4] = (u8)(lba >> 8);
     cdb[5] = (u8)lba;
-    return device->msc_ready != 0u &&
-           usb_msc_command(device, cdb, sizeof(cdb),
-                           (u8 *)buffer, 512u, 0);
+    if (device->msc_ready == 0u ||
+        !usb_msc_command(device, cdb, sizeof(cdb),
+                         (u8 *)buffer, 512u, 0)) return 0;
+    if (!usb_storage_write_seen) {
+        usb_storage_write_seen = 1;
+        serial_write("BRIGHTOS_USB_STORAGE_WRITE_OK\n");
+    }
+    return 1;
 }
 
 unsigned int usb_storage_sector_count(void)
