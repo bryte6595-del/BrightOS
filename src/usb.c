@@ -261,31 +261,36 @@ static int uhci_port_reset(u32 port_index, int *low_speed)
     u16 port = (u16)(uhci_io_base +
                      (port_index == 0u ? UHCI_REG_PORT1 : UHCI_REG_PORT2));
     u16 value = inw(port);
+    u32 wait_count;
 
     if ((value & UHCI_PORT_CONNECTED) == 0u) return 0;
 
-    /* Clear latched changes, assert reset for 50 ms, then enable the port. */
-    outw(port, (u16)(UHCI_PORT_CONNECT_CHANGE |
-                     UHCI_PORT_ENABLE_CHANGE | UHCI_PORT_RESET));
+    /*
+     * UHCI requires change bits to be acknowledged separately from reset.
+     * Keep reset asserted for 100 ms, deassert it, allow 50 ms recovery, then
+     * set Port Enable and wait for the controller to report it enabled.
+     */
+    outw(port, UHCI_PORT_CONNECT_CHANGE);
+    outw(port, UHCI_PORT_ENABLE_CHANGE);
+
+    value = inw(port);
+    outw(port, (u16)((value & 0x01C0u) | UHCI_PORT_RESET));
+    timer_wait_ticks(10u);
+
+    value = inw(port);
+    outw(port, (u16)(value & 0x01C0u));
     timer_wait_ticks(5u);
 
     value = inw(port);
-    outw(port, (u16)((value & (u16)~UHCI_PORT_RESET) |
-                     UHCI_PORT_CONNECT_CHANGE |
-                     UHCI_PORT_ENABLE_CHANGE));
-    timer_wait_ticks(2u);
+    outw(port, (u16)((value & 0x01C0u) | UHCI_PORT_ENABLED));
 
-    /* UHCI software explicitly sets Port Enable after reset deassertion. */
-    value = inw(port);
-    if ((value & UHCI_PORT_CONNECTED) != 0u &&
-        (value & UHCI_PORT_ENABLED) == 0u) {
-        outw(port, (u16)(value | UHCI_PORT_ENABLED |
-                         UHCI_PORT_CONNECT_CHANGE |
-                         UHCI_PORT_ENABLE_CHANGE));
-        timer_wait_ticks(1u);
+    for (wait_count = 0u; wait_count < 10u; ++wait_count) {
         value = inw(port);
+        if ((value & UHCI_PORT_ENABLED) != 0u) break;
+        timer_wait_ticks(1u);
     }
 
+    value = inw(port);
     serial_write_hex("BRIGHTOS_UHCI_PORT_STATUS=", value);
     if ((value & UHCI_PORT_CONNECTED) == 0u ||
         (value & UHCI_PORT_ENABLED) == 0u) {
