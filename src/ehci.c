@@ -204,6 +204,25 @@ static void qtd_set_buffer(struct ehci_qtd *qtd, ehci_u32 physical)
     for (index = 1u; index < 5u; ++index) qtd->buffer[index] = 0u;
 }
 
+static int pause_async_schedule(void)
+{
+    ehci_u32 command;
+    if (!ehci_ready) return 0;
+    command = op_read(EHCI_OP_USBCMD);
+    op_write(EHCI_OP_USBCMD, command & ~EHCI_CMD_ASE);
+    return wait_register(EHCI_OP_USBSTS, EHCI_STS_ASYNC, 0u, 1000000u);
+}
+
+static int resume_async_schedule(void)
+{
+    ehci_u32 command;
+    if (!ehci_ready) return 0;
+    command = op_read(EHCI_OP_USBCMD);
+    op_write(EHCI_OP_USBCMD, command | EHCI_CMD_RUN | EHCI_CMD_ASE);
+    return wait_register(EHCI_OP_USBSTS, EHCI_STS_ASYNC,
+                         EHCI_STS_ASYNC, 1000000u);
+}
+
 static int run_qtd_chain(ehci_u32 count, ehci_u32 wait_ticks)
 {
     struct ehci_qh *qh = (struct ehci_qh *)qh_dma.virtual_address;
@@ -212,20 +231,8 @@ static int run_qtd_chain(ehci_u32 count, ehci_u32 wait_ticks)
     ehci_u32 guard;
     int pending = 1;
 
-    qh->horizontal = qh_dma.physical_address | EHCI_LINK_QH;
-    qh->current_qtd = 0u;
-    qh->next_qtd = qtd_dma.physical_address;
-    qh->alternate_next_qtd = EHCI_LINK_TERMINATE;
-    qh->token = 0u;
-    memory_clear(qh->buffer, sizeof(qh->buffer));
-    memory_clear(qh->extended_buffer, sizeof(qh->extended_buffer));
     __asm__ volatile ("" : : : "memory");
-
-    op_write(EHCI_OP_ASYNCLISTADDR, qh_dma.physical_address);
-    op_write(EHCI_OP_USBCMD, op_read(EHCI_OP_USBCMD) |
-             EHCI_CMD_RUN | EHCI_CMD_ASE);
-    if (!wait_register(EHCI_OP_USBSTS, EHCI_STS_ASYNC,
-                       EHCI_STS_ASYNC, 1000000u)) {
+    if (!resume_async_schedule()) {
         serial_write("BRIGHTOS_EHCI_ASYNC_SCHEDULE_FAILED\n");
         return 0;
     }
@@ -242,19 +249,22 @@ static int run_qtd_chain(ehci_u32 count, ehci_u32 wait_ticks)
     }
     if (pending) {
         serial_write("BRIGHTOS_EHCI_TRANSFER_TIMEOUT\n");
+        (void)pause_async_schedule();
         qh->next_qtd = EHCI_LINK_TERMINATE;
+        qh->token = 0u;
         return 0;
     }
 
     for (index = 0u; index < count; ++index) {
         if ((qtds[index].token & EHCI_QTD_ERROR_MASK) != 0u) {
             serial_write_hex("BRIGHTOS_EHCI_QTD_ERROR=", qtds[index].token);
+            (void)pause_async_schedule();
             qh->next_qtd = EHCI_LINK_TERMINATE;
+            qh->token = 0u;
             return 0;
         }
     }
 
-    qh->next_qtd = EHCI_LINK_TERMINATE;
     __asm__ volatile ("" : : : "memory");
     return 1;
 }
@@ -410,6 +420,7 @@ static int ehci_prepare_qh(ehci_u8 address, ehci_u8 endpoint,
                            ehci_u16 max_packet, ehci_u32 first_qtd)
 {
     struct ehci_qh *qh = (struct ehci_qh *)qh_dma.virtual_address;
+    if (!pause_async_schedule()) return 0;
     memory_clear(qh, 64u);
     qh->horizontal = qh_dma.physical_address | EHCI_LINK_QH;
     qh->endpoint_characteristics = qh_endpoint(address, endpoint, max_packet);
@@ -480,7 +491,7 @@ int ehci_control_transfer(ehci_u8 address, ehci_u8 endpoint,
     qtds[index].token = qtd_token(status_pid, 0u, 1u, 1);
     qtd_set_buffer(&qtds[index], 0u);
 
-    ehci_prepare_qh(address, endpoint, max_packet, qtd_dma.physical_address);
+    if (!ehci_prepare_qh(address, endpoint, max_packet, qtd_dma.physical_address)) return 0;
     __asm__ volatile ("" : : : "memory");
     if (!run_qtd_chain(qtd_count, EHCI_WAIT_TICKS)) return 0;
 
@@ -544,8 +555,8 @@ static int ehci_data_transfer(ehci_u8 address, ehci_u8 endpoint,
         offset += chunk;
     }
 
-    ehci_prepare_qh(address, (ehci_u8)(endpoint & 0x0Fu),
-                    max_packet, qtd_dma.physical_address);
+    if (!ehci_prepare_qh(address, (ehci_u8)(endpoint & 0x0Fu),
+                         max_packet, qtd_dma.physical_address)) return 0;
     __asm__ volatile ("" : : : "memory");
     if (!run_qtd_chain(packet_count, wait_ticks)) return 0;
 
