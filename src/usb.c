@@ -14,6 +14,7 @@
 #include "keyboard.h"
 #include "mouse.h"
 #include "blockdev.h"
+#include "ehci.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -107,6 +108,7 @@ struct usb_setup_packet {
 
 typedef struct usb_device_info {
     u8 address;
+    u8 host_type;
     u8 port;
     u8 low_speed;
     u8 max_packet0;
@@ -596,6 +598,22 @@ static int uhci_bulk_transfer(usb_device_info_t *device, u8 endpoint,
     return *actual_length == length;
 }
 
+static int usb_bulk_transfer(usb_device_info_t *device, u8 endpoint,
+                              u8 *data, u32 length, int direction_in,
+                              u32 *actual)
+{
+    if (device->host_type == USB_HOST_EHCI) {
+        u8 *toggle = direction_in ? &device->bulk_in_toggle :
+                                    &device->bulk_out_toggle;
+        u16 max_packet = direction_in ? device->max_packet_in :
+                                        device->max_packet_out;
+        return ehci_bulk_transfer(device->address, endpoint, max_packet,
+                                  toggle, data, length, direction_in, actual);
+    }
+    return uhci_bulk_transfer(device, endpoint, data, length,
+                              direction_in, actual);
+}
+
 static int usb_msc_control_request(usb_device_info_t *device,
                                    u8 request_type, u8 request,
                                    u16 value, u16 index)
@@ -607,9 +625,9 @@ static int usb_msc_control_request(usb_device_info_t *device,
     setup.value = value;
     setup.index = index;
     setup.length = 0u;
-    return uhci_control_transfer(device->address, device->low_speed,
-                                 device->max_packet0, &setup,
-                                 (u8 *)0, &actual);
+    return usb_control_transfer(device->host_type, device->address,
+                                 device->low_speed, device->max_packet0,
+                                 &setup, (u8 *)0, &actual);
 }
 
 static int usb_msc_command(usb_device_info_t *device, const u8 *command,
@@ -634,13 +652,13 @@ static int usb_msc_command(usb_device_info_t *device, const u8 *command,
         cbw.command[index] = index < command_length ? command[index] : 0u;
     }
 
-    if (!uhci_bulk_transfer(device, device->endpoint_out,
+    if (!usb_bulk_transfer(device, device->endpoint_out,
                             (u8 *)&cbw, sizeof(cbw), 0, &actual) ||
         actual != sizeof(cbw)) return 0;
 
     if (data_length != 0u) {
         if (data == (u8 *)0 ||
-            !uhci_bulk_transfer(device,
+            !usb_bulk_transfer(device,
                                 direction_in ? device->endpoint_in :
                                                device->endpoint_out,
                                 data, data_length, direction_in, &actual) ||
@@ -718,7 +736,22 @@ static int usb_msc_initialize(usb_device_info_t *device)
     return 1;
 }
 
-static int usb_get_descriptor(u8 address, u8 low_speed, u8 max_packet,
+static int usb_control_transfer(u8 host_type, u8 address,
+                                  u8 low_speed, u8 max_packet,
+                                  struct usb_setup_packet *setup,
+                                  u8 *data, u32 *actual)
+{
+    if (host_type == USB_HOST_EHCI) {
+        return ehci_control_transfer(address, 0u, max_packet,
+                                     (const u8 *)setup, data,
+                                     setup->length, actual);
+    }
+    return uhci_control_transfer(address, low_speed, max_packet,
+                                 setup, data, actual);
+}
+
+static int usb_get_descriptor(u8 address, u8 host_type,
+                              u8 low_speed, u8 max_packet,
                               u8 descriptor_type, u8 descriptor_index,
                               u8 *buffer, u16 length, u32 *actual)
 {
@@ -728,12 +761,12 @@ static int usb_get_descriptor(u8 address, u8 low_speed, u8 max_packet,
     setup.value = (u16)(((u16)descriptor_type << 8) | descriptor_index);
     setup.index = 0u;
     setup.length = length;
-    return uhci_control_transfer(address, low_speed, max_packet,
+    return usb_control_transfer(host_type, address, low_speed, max_packet,
                                  &setup, buffer, actual);
 }
 
 static int usb_set_address(u8 address, u8 new_address,
-                           u8 low_speed, u8 max_packet)
+                           u8 host_type, u8 low_speed, u8 max_packet)
 {
     struct usb_setup_packet setup;
     u32 actual = 0u;
@@ -742,14 +775,14 @@ static int usb_set_address(u8 address, u8 new_address,
     setup.value = new_address;
     setup.index = 0u;
     setup.length = 0u;
-    if (!uhci_control_transfer(address, low_speed, max_packet,
+    if (!usb_control_transfer(host_type, address, low_speed, max_packet,
                                &setup, (u8 *)0, &actual)) return 0;
     timer_wait_ticks(1u);
     return 1;
 }
 
 static int usb_set_configuration(u8 address, u8 configuration,
-                                 u8 low_speed, u8 max_packet)
+                                 u8 host_type, u8 low_speed, u8 max_packet)
 {
     struct usb_setup_packet setup;
     u32 actual = 0u;
@@ -758,7 +791,7 @@ static int usb_set_configuration(u8 address, u8 configuration,
     setup.value = configuration;
     setup.index = 0u;
     setup.length = 0u;
-    return uhci_control_transfer(address, low_speed, max_packet,
+    return usb_control_transfer(host_type, address, low_speed, max_packet,
                                  &setup, (u8 *)0, &actual);
 }
 
@@ -818,7 +851,7 @@ static void usb_parse_configuration(usb_device_info_t *device,
     }
 }
 
-static int usb_enumerate_port(u32 port_index)
+static int usb_enumerate_port(u32 port_index, u8 host_type)
 {
     u8 device_descriptor[18];
     u8 configuration[USB_MAX_CONFIG_BYTES];
@@ -827,17 +860,23 @@ static int usb_enumerate_port(u32 port_index)
     u16 total_length;
     u8 low_speed = 0u;
     int port_low_speed = 0;
-    u8 max_packet = 8u;
+    u8 initial_packet = host_type == USB_HOST_EHCI ? 64u : 8u;
+    u8 max_packet = initial_packet;
     u8 address;
     u8 configuration_value;
     usb_device_info_t *device;
 
-    if (device_count >= USB_MAX_DEVICES ||
-        !uhci_port_reset(port_index, &port_low_speed)) return 0;
-    low_speed = (u8)(port_low_speed != 0);
+    if (device_count >= USB_MAX_DEVICES) return 0;
+    if (host_type == USB_HOST_EHCI) {
+        if (!ehci_port_reset(port_index)) return 0;
+    } else {
+        if (!uhci_port_reset(port_index, &port_low_speed)) return 0;
+        low_speed = (u8)(port_low_speed != 0);
+    }
 
-    if (!usb_get_descriptor(0u, low_speed, 8u, USB_DESC_DEVICE, 0u,
-                            first_packet, sizeof(first_packet), &actual) ||
+    if (!usb_get_descriptor(0u, host_type, low_speed, initial_packet,
+                            USB_DESC_DEVICE, 0u, first_packet,
+                            sizeof(first_packet), &actual) ||
         actual < 8u || first_packet[0] < 8u ||
         first_packet[1] != USB_DESC_DEVICE) {
         serial_write_hex("BRIGHTOS_USB_PORT_DESCRIPTOR_FAILED=", port_index + 1u);
@@ -845,32 +884,37 @@ static int usb_enumerate_port(u32 port_index)
     }
 
     max_packet = first_packet[7];
-    if (max_packet != 8u && max_packet != 16u &&
-        max_packet != 32u && max_packet != 64u) {
+    if (host_type == USB_HOST_EHCI) {
+        if (max_packet != 64u) {
+            serial_write("BRIGHTOS_EHCI_BAD_EP0_PACKET_SIZE\n");
+            return 0;
+        }
+    } else if (max_packet != 8u && max_packet != 16u &&
+               max_packet != 32u && max_packet != 64u) {
         serial_write("BRIGHTOS_USB_BAD_EP0_PACKET_SIZE\n");
         return 0;
     }
 
     address = next_device_address++;
     if (address == 0u || address > 127u ||
-        !usb_set_address(0u, address, low_speed, 8u)) {
+        !usb_set_address(0u, address, host_type, low_speed, initial_packet)) {
         serial_write("BRIGHTOS_USB_SET_ADDRESS_FAILED\n");
         return 0;
     }
 
     actual = 0u;
-    if (!usb_get_descriptor(address, low_speed, max_packet,
-                            USB_DESC_DEVICE, 0u,
-                            device_descriptor, sizeof(device_descriptor),
-                            &actual) || actual < sizeof(device_descriptor)) {
+    if (!usb_get_descriptor(address, host_type, low_speed, max_packet,
+                            USB_DESC_DEVICE, 0u, device_descriptor,
+                            sizeof(device_descriptor), &actual) ||
+        actual < sizeof(device_descriptor)) {
         serial_write("BRIGHTOS_USB_DEVICE_DESCRIPTOR_FAILED\n");
         return 0;
     }
 
     actual = 0u;
-    if (!usb_get_descriptor(address, low_speed, max_packet,
-                            USB_DESC_CONFIGURATION, 0u,
-                            configuration, 9u, &actual) || actual < 9u) {
+    if (!usb_get_descriptor(address, host_type, low_speed, max_packet,
+                            USB_DESC_CONFIGURATION, 0u, configuration,
+                            9u, &actual) || actual < 9u) {
         serial_write("BRIGHTOS_USB_CONFIG_HEADER_FAILED\n");
         return 0;
     }
@@ -882,16 +926,16 @@ static int usb_enumerate_port(u32 port_index)
     }
 
     actual = 0u;
-    if (!usb_get_descriptor(address, low_speed, max_packet,
-                            USB_DESC_CONFIGURATION, 0u,
-                            configuration, total_length, &actual) ||
-        actual < 9u) {
+    if (!usb_get_descriptor(address, host_type, low_speed, max_packet,
+                            USB_DESC_CONFIGURATION, 0u, configuration,
+                            total_length, &actual) || actual < 9u) {
         serial_write("BRIGHTOS_USB_CONFIG_DESCRIPTOR_FAILED\n");
         return 0;
     }
 
     device = &devices[device_count];
     device->address = address;
+    device->host_type = host_type;
     device->port = (u8)port_index;
     device->low_speed = low_speed;
     device->max_packet0 = max_packet;
@@ -903,7 +947,7 @@ static int usb_enumerate_port(u32 port_index)
     usb_parse_configuration(device, configuration, actual);
 
     if (!usb_set_configuration(address, configuration_value,
-                               low_speed, max_packet)) {
+                               host_type, low_speed, max_packet)) {
         serial_write("BRIGHTOS_USB_SET_CONFIGURATION_FAILED\n");
         return 0;
     }
@@ -919,14 +963,14 @@ static int usb_enumerate_port(u32 port_index)
         hid_setup.value = 0u;
         hid_setup.index = device->interface_number;
         hid_setup.length = 0u;
-        if (!uhci_control_transfer(address, low_speed, max_packet,
-                                   &hid_setup, (u8 *)0, &hid_actual)) {
+        if (!usb_control_transfer(host_type, address, low_speed, max_packet,
+                                  &hid_setup, (u8 *)0, &hid_actual)) {
             serial_write("BRIGHTOS_USB_HID_SET_PROTOCOL_UNAVAILABLE\n");
         }
         hid_setup.request = USB_REQ_SET_IDLE;
         hid_setup.value = 0u;
-        (void)uhci_control_transfer(address, low_speed, max_packet,
-                                    &hid_setup, (u8 *)0, &hid_actual);
+        (void)usb_control_transfer(host_type, address, low_speed, max_packet,
+                                   &hid_setup, (u8 *)0, &hid_actual);
     }
     ++device_count;
 
@@ -958,7 +1002,6 @@ static int usb_enumerate_port(u32 port_index)
     serial_write("BRIGHTOS_USB_DEVICE_ENUMERATED\n");
     return 1;
 }
-
 
 static int uhci_interrupt_in(usb_device_info_t *device, u8 *report,
                              u32 requested_length, u32 *actual_length)
@@ -1167,6 +1210,17 @@ static void usb_mouse_report(usb_device_info_t *device, const u8 *report,
     }
 }
 
+static int usb_interrupt_in(usb_device_info_t *device, u8 *report,
+                             u32 requested_length, u32 *actual_length)
+{
+    if (device->host_type == USB_HOST_EHCI) {
+        return ehci_interrupt_in(device->address, device->endpoint_in,
+                                 device->max_packet_in, &device->in_toggle,
+                                 report, requested_length, actual_length);
+    }
+    return uhci_interrupt_in(device, report, requested_length, actual_length);
+}
+
 void usb_poll(void)
 {
     u32 tick;
@@ -1189,7 +1243,7 @@ void usb_poll(void)
 
         requested = device->max_packet_in;
         if (requested > sizeof(report)) requested = sizeof(report);
-        if (!uhci_interrupt_in(device, report, requested, &actual)) continue;
+        if (!usb_interrupt_in(device, report, requested, &actual)) continue;
 
         if (device->interface_protocol == USB_HID_PROTOCOL_KEYBOARD &&
             actual >= 8u) {
@@ -1210,26 +1264,48 @@ void usb_poll(void)
 int usb_init(void)
 {
     u32 port;
+    u32 index;
+    int host_ready = 0;
 
     uhci_ready = 0;
     device_count = 0u;
     keyboard_count = 0u;
     mouse_count = 0u;
     storage_count = 0u;
+    next_device_address = 1u;
+    last_usb_poll_tick = 0xFFFFFFFFu;
+    usb_keyboard_input_seen = 0;
+    usb_mouse_input_seen = 0;
     usb_storage_device_index = 0xFFFFFFFFu;
     usb_storage_sectors = 0u;
     usb_msc_tag = 0u;
     usb_storage_read_seen = 0;
     usb_storage_write_seen = 0;
+    for (index = 0u; index < USB_MAX_DEVICES; ++index) {
+        u8 *bytes = (u8 *)&devices[index];
+        u32 byte_index;
+        for (byte_index = 0u; byte_index < sizeof(devices[index]); ++byte_index)
+            bytes[byte_index] = 0u;
+    }
 
-    if (!uhci_init()) {
+    if (ehci_init()) {
+        host_ready = 1;
+        for (port = 0u; port < ehci_port_count(); ++port) {
+            (void)usb_enumerate_port(port, USB_HOST_EHCI);
+        }
+    }
+
+    if (uhci_init()) {
+        uhci_ready = 1;
+        host_ready = 1;
+        for (port = 0u; port < 2u; ++port) {
+            (void)usb_enumerate_port(port, USB_HOST_UHCI);
+        }
+    }
+
+    if (!host_ready) {
         serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE\n");
         return 0;
-    }
-    uhci_ready = 1;
-
-    for (port = 0u; port < 2u; ++port) {
-        (void)usb_enumerate_port(port);
     }
 
     serial_write_hex("BRIGHTOS_USB_DEVICE_COUNT=", device_count);
@@ -1244,7 +1320,6 @@ int usb_init(void)
     serial_write("BRIGHTOS_USB_ENUM_OK\n");
     return 1;
 }
-
 
 int usb_storage_read_sector(unsigned int lba, unsigned char *buffer)
 {
@@ -1296,7 +1371,7 @@ unsigned int usb_storage_sector_count(void)
 
 int usb_controller_available(void)
 {
-    return uhci_ready;
+    return uhci_ready || ehci_is_ready();
 }
 
 usb_u32 usb_device_count(void)
