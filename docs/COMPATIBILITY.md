@@ -10,7 +10,7 @@ BrightOS is developed for a broad range of x86 PCs. No single laptop or desktop 
 - Prefer capability detection over assumptions about a particular vendor, model, display resolution, or peripheral.
 - Keep a usable text/VGA fallback when a supported linear framebuffer is unavailable.
 - Never write to detected disks during hardware discovery or first boot. Storage writes require an explicit user action.
-- Keep physical hardware claims separate from QEMU results.
+- Keep physical hardware claims separate from QEMU results; QEMU is the required development and regression environment, while physical testing is supplementary.
 
 ## Current hardware coverage
 
@@ -40,7 +40,7 @@ The automated QEMU matrix currently covers:
 
 The current automated checks do not yet cover physical USB devices, USB HID, USB mass storage, Wi-Fi, DNS, general TCP/UDP, FAT32 writes, UEFI boot, or a broad physical-hardware compatibility matrix.
 
-Run the `hardware` shell command on a physical machine and record its output together with firmware mode, CPU family, memory map, framebuffer format, full PCI serial inventory, input devices and storage controller. This makes unsupported devices visible instead of silently treating all unknown hardware as equivalent. Physical testing must still verify actual operation, not just enumeration. A passing emulator test is not a physical hardware certification. A machine should be marked compatible only for the features that were actually tested on it.
+Run the `hardware` shell command in each supported QEMU profile and record its output together with the machine type, CPU model, memory size, framebuffer, PCI inventory, input devices and storage controller. This makes unsupported devices visible instead of silently treating all unknown hardware as equivalent. A passing emulator test certifies only the emulated profile and is not a claim about every physical machine. Physical testing is supplementary, not a blocker for the automated development milestone.
 
 ## Near-term priorities
 
