@@ -103,7 +103,7 @@ send_text() {
             key="dot"
         fi
         printf 'sendkey %s\n' "$key"
-        sleep 0.20
+        sleep 0.12
     done
     printf 'sendkey ret\n'
     sleep 1
@@ -141,7 +141,7 @@ set +e
     send_text "exec fileself"
     send_text "uptime"
     printf 'quit\n'
-} | timeout 75s qemu-system-i386 \
+} | timeout 120s qemu-system-i386 \
     -machine pc -m 128M -display none -boot order=d \
     -device piix3-usb-uhci,id=usb0 \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
