@@ -8,7 +8,7 @@ BrightOS is an original, lightweight 32-bit x86 operating-system project. It boo
 
 ## Current working milestone
 
-The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The latest full GitHub Actions run passed the clean kernel build, headless regression suite (including FAT16 multi-cluster writes and FAT32 mount/list/read), ISO packaging, and graphical desktop/file-viewer QEMU tests. The separate bootable USB workflow also passed its Legacy BIOS QEMU boot check and published an ISO artifact. See [full kernel, headless regression, ISO and graphical desktop workflow run #608](https://github.com/bryte6595-del/BrightOS/actions/runs/52001705314) and [USB image workflow run #160](https://github.com/bryte6595-del/BrightOS/actions/runs/52001646334), also recorded in the [50% acceptance evidence](docs/50-PERCENT-ACCEPTANCE.md). These results are emulator evidence, not physical-hardware certification. Physical hardware boot and separate UEFI boot tests remain release gates.
+The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs. The latest full GitHub Actions run passed the clean kernel build, headless regression suite, UHCI USB keyboard/mouse input tests, USB flash-drive FAT16 read/write tests, ISO packaging, and graphical desktop/file-viewer QEMU tests. See [full kernel, USB, storage, ISO and graphical desktop workflow run #677](https://github.com/bryte6595-del/BrightOS/actions/runs/52202359085) and [USB image workflow run #160](https://github.com/bryte6595-del/BrightOS/actions/runs/52001646334), also recorded in the [50% acceptance evidence](docs/50-PERCENT-ACCEPTANCE.md). These results are emulator evidence, not physical-hardware certification. Physical hardware boot and separate UEFI boot tests remain release gates.
 
 ### Kernel and memory
 
@@ -24,7 +24,7 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 
 - 32-bit RGB linear-framebuffer graphics at supported resolutions, with a VGA/text fallback.
 - BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
-- PS/2 keyboard and mouse input.
+- PS/2 keyboard and mouse input, plus UHCI USB boot-keyboard and boot-mouse input.
 - Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
 - File Manager window with FAT16 root-directory listing, text-file viewing, root-level text-file creation, a bounded text editor, and two-step-confirmed root-file deletion. F2 saves changes and verifies the written bytes by reading the file back from disk. File deletion validates the FAT16 cluster chain and verifies the directory entry is gone.
 - Terminal and Settings windows remain informational launch surfaces rather than full interactive applications. Pressing Q returns to the full text shell.
@@ -54,6 +54,7 @@ Desktop keyboard shortcuts:
 ### Storage and shell
 
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions; bounded polling, LBA28 sector reads/writes and flush support.
+- UHCI USB 1.1 device support: boot-protocol HID keyboard/mouse input and USB mass-storage Bulk-Only Transport with SCSI READ10/WRITE10, registered through the shared block-device layer. QEMU tests mount a FAT16 USB disk, read an existing file, create a file, and read it back.
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement, deletion, and basic directory operations.
 - FAT32 support for superfloppy and primary MBR volumes, including VFAT long-filename listing/lookup, file reads, and 8.3 root-file creation/replacement. Writes are bounded to 128 clusters per file. QEMU tests cover long-name reads and multi-cluster create/replace/readback. Long-filename creation/writes, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented; non-ASCII UTF-16 names display as `?`.
@@ -74,7 +75,7 @@ The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging stri
 BrightOS is an early operating-system project, not yet a daily-use desktop replacement.
 
 - Network support has no Wi-Fi, general TCP/UDP socket API, DHCP renewal or general ARP cache. UDP is currently used for DNS A-record lookups only. A DHCP lease and local ICMP handling are not general internet connectivity.
-- USB support currently discovers PCI USB host controllers only. USB device communication, HID input and mass storage are not implemented.
+- USB support currently targets UHCI 1.1 direct-root-port devices. USB HID keyboard/mouse input and USB mass-storage FAT16 read/write are implemented and QEMU-tested. EHCI high-speed USB 2.0, xHCI USB 3.x, hubs, hotplug recovery and physical-device validation remain incomplete.
 - AHCI is read-only; NVMe, USB storage, FAT32 nested directories, long-filename creation/writes, NTFS and power-loss recovery are not implemented. FAT32 root-file writes are limited to 128 clusters and do not update FSInfo free-space metadata.
 - The graphical File Manager is limited to root listing and a small text-file viewer. Terminal and Settings windows are placeholders.
 - The process runtime is intentionally small: no dynamic linking, TLS, process arguments or production userspace ABI. BRX still runs in the kernel-hosted interpreter.
@@ -85,7 +86,7 @@ Passing QEMU tests is useful evidence, not proof that every physical machine wil
 
 ## Hardware compatibility
 
-BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite includes a non-PCI ISA PC boot check. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) and [the device-driver architecture](docs/DRIVERS.md).
+BrightOS uses a broad x86 compatibility strategy. PCI discovery is optional, missing ATA storage is non-fatal, and unsupported framebuffer formats fall back to text/VGA where available. The automated test suite includes a non-PCI ISA PC boot check and QEMU UHCI USB keyboard, mouse and mass-storage profiles. See [the hardware compatibility and test strategy](docs/COMPATIBILITY.md) and [the device-driver architecture](docs/DRIVERS.md).
 
 ## Project principles
 

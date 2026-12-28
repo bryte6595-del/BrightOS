@@ -10,5 +10,6 @@ typedef struct mouse_event {
 int mouse_init(void);
 void mouse_irq_byte(unsigned char value);
 int mouse_read_event(mouse_event_t *event);
+void mouse_inject_event(int dx, int dy, unsigned char buttons);
 
 #endif

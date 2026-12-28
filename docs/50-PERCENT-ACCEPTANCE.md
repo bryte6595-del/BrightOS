@@ -34,11 +34,13 @@ The weights preserve the project scorecard, but do not permit averaging around a
 
 ### Latest verified automated evidence
 
+- [Full kernel, USB, storage, ISO and graphical desktop workflow #677](https://github.com/bryte6595-del/BrightOS/actions/runs/52202359085): **passed**. It includes QEMU UHCI USB boot-keyboard and boot-mouse input, USB mass-storage Bulk-Only Transport, SCSI capacity/read/write, FAT16 USB-volume mounting, file reading, file creation and write/readback, plus the existing kernel, storage, network, ISO and graphical desktop checks.
+
 - [Latest hardware inventory, kernel regression and graphical desktop workflow #651](https://github.com/bryte6595-del/BrightOS/actions/runs/52078951592): **passed**. It exercises the PCI hardware inventory command in QEMU and preserves the existing kernel, storage, network and desktop regression coverage.
 - [Earlier kernel, headless regression, ISO and graphical desktop workflow #608](https://github.com/bryte6595-del/BrightOS/actions/runs/52001705314): **passed**. This includes FAT16 multi-cluster write/read, FAT32 mount/list, VFAT long-filename lookup/read, 8 KiB multi-cluster FAT32 create/replace/readback, gateway ARP resolution, UDP DNS A-record lookup for `example.com`, storage, scheduler, shell, application, network, ISO packaging and graphical file-viewer QEMU checks.
 - [Bootable USB image workflow #160](https://github.com/bryte6595-del/BrightOS/actions/runs/52001646334): **passed**, including the Legacy BIOS QEMU boot check. The ISO artifact is attached to that run.
 
-These results verify the automated paths exercised by those workflows only. They do not demonstrate USB device I/O, Wi-Fi, general UDP/TCP socket support, DHCP renewal, a general ARP cache, FAT32 long-filename creation, nested directories, UEFI boot, broad physical-hardware compatibility, a complete browser, a full code editor, or the other release requirements below.
+These results verify the automated paths exercised by those workflows only. USB evidence is limited to emulated UHCI 1.1 direct-root-port devices; EHCI high-speed USB 2.0, xHCI, hubs and physical USB devices remain unverified. The results also do not demonstrate Wi-Fi, general UDP/TCP socket support, DHCP renewal, a general ARP cache, FAT32 long-filename creation, nested directories, UEFI boot, broad physical-hardware compatibility, a complete browser, a full code editor, or the other release requirements below.
 
 The README's feature and limitation sections, source code, test scripts and CI runs are the evidence base. Any feature described as incomplete, placeholder, unsupported or untested prevents its category from receiving full credit.
 

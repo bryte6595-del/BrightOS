@@ -163,5 +163,11 @@ jobs:
             build/qemu-no-pci-monitor.log
             build/qemu-ata-position-*.log
             build/qemu-ata-position-*-monitor.log
+            build/qemu-usb-enumeration.log
+            build/qemu-usb-enumeration-monitor.log
+            build/qemu-usb-storage.log
+            build/qemu-usb-storage-monitor.log
+            build/qemu-ehci-usb-storage.log
+            build/qemu-ehci-usb-storage-monitor.log
           if-no-files-found: warn
           retention-days: 14

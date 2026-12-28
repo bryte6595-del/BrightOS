@@ -1,6 +1,7 @@
 #include "mouse.h"
 #include "serial.h"
 #include "interrupts.h"
+#include "usb.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -18,6 +19,17 @@ static u8 packet[3];
 static u8 packet_index;
 static int initialized;
 static u8 last_controller_status;
+
+static void enqueue_event(int dx, int dy, u8 buttons)
+{
+    u32 next = (head + 1u) & (MOUSE_QUEUE_SIZE - 1u);
+    if (next != tail) {
+        queue[head].dx = dx;
+        queue[head].dy = dy;
+        queue[head].buttons = buttons;
+        head = next;
+    }
+}
 
 static void outb(u16 port, u8 value)
 {
@@ -97,6 +109,12 @@ static int mouse_failure(const char *stage)
     serial_write(stage);
     serial_write("\n");
     serial_write_hex("BRIGHTOS_MOUSE_STATUS=", last_controller_status);
+    if (usb_mouse_count() != 0u) {
+        (void)controller_command(0xAEu);
+        initialized = 1;
+        serial_write("BRIGHTOS_USB_MOUSE_INPUT_READY\n");
+        return 1;
+    }
     return 0;
 }
 
@@ -161,19 +179,19 @@ void mouse_irq_byte(u8 value)
     /* Discard overflowed packets rather than moving the pointer unpredictably. */
     if ((packet[0] & 0xC0u) != 0u) return;
 
-    {
-        u32 next = (head + 1u) & (MOUSE_QUEUE_SIZE - 1u);
-        if (next != tail) {
-            queue[head].dx = (int)(signed char)packet[1];
-            queue[head].dy = -(int)(signed char)packet[2];
-            queue[head].buttons = (u8)(packet[0] & 7u);
-            head = next;
-        }
-    }
+    enqueue_event((int)(signed char)packet[1],
+                  -(int)(signed char)packet[2],
+                  (u8)(packet[0] & 7u));
+}
+
+void mouse_inject_event(int dx, int dy, u8 buttons)
+{
+    enqueue_event(dx, dy, buttons);
 }
 
 int mouse_read_event(mouse_event_t *event)
 {
+    usb_poll();
     if (event == (mouse_event_t *)0 || tail == head) return 0;
     event->dx = queue[tail].dx;
     event->dy = queue[tail].dy;

@@ -54,7 +54,7 @@ $(BUILD)/gdt.o: src/gdt.asm | $(BUILD)
 $(BUILD)/interrupts_asm.o: src/interrupts.asm | $(BUILD)
 	$(NASM) -f elf32 -Wall -Werror -w-reloc-abs-dword -w-reloc-rel-dword $< -o $@
 
-$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/elfload.h src/pmm.h src/dma.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/blockdev.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/graphics.h src/pci.h src/process.h src/desktop.h src/mouse.h src/net.h | $(BUILD)
+$(BUILD)/kernel.o: src/kernel.c src/elf32.h src/elfload.h src/pmm.h src/dma.h src/gdt.h src/syscall.h src/interrupts.h src/console.h src/serial.h src/shell.h src/heap.h src/paging.h src/ata.h src/blockdev.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/graphics.h src/pci.h src/process.h src/desktop.h src/mouse.h src/net.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/elf32.o: src/elf32.c src/elf32.h | $(BUILD)
@@ -84,13 +84,19 @@ $(BUILD)/console.o: src/console.c src/console.h src/graphics.h | $(BUILD)
 $(BUILD)/graphics.o: src/graphics.c src/graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/mouse.o: src/mouse.c src/mouse.h | $(BUILD)
+$(BUILD)/mouse.o: src/mouse.c src/mouse.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/desktop.o: src/desktop.c src/desktop.h src/graphics.h src/mouse.h src/keyboard.h src/fat16.h src/serial.h src/net.h src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/serial.o: src/serial.c src/serial.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/usb.o: src/usb.c src/usb.h src/pci.h src/dma.h src/serial.h src/interrupts.h src/keyboard.h src/mouse.h src/blockdev.h src/ehci.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/ehci.o: src/ehci.c src/ehci.h src/pci.h src/paging.h src/dma.h src/interrupts.h src/serial.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/pci.o: src/pci.c src/pci.h src/serial.h | $(BUILD)
@@ -108,10 +114,10 @@ $(BUILD)/e1000.o: src/e1000.c src/e1000.h src/pci.h src/serial.h src/dma.h src/p
 $(BUILD)/net.o: src/net.c src/net.h src/pci.h src/serial.h src/rtl8139.h src/e1000.h src/interrupts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h | $(BUILD)
+$(BUILD)/keyboard.o: src/keyboard.c src/keyboard.h src/interrupts.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/graphics.h | $(BUILD)
+$(BUILD)/shell.o: src/shell.c src/shell.h src/console.h src/keyboard.h src/serial.h src/pmm.h src/interrupts.h src/heap.h src/paging.h src/ata.h src/fat16.h src/fat32.h src/tasking.h src/brx.h src/pci.h src/process.h src/net.h src/ahci.h src/usb.h src/graphics.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/heap.o: src/heap.c src/heap.h | $(BUILD)
@@ -123,7 +129,7 @@ $(BUILD)/paging.o: src/paging.c src/paging.h src/pmm.h | $(BUILD)
 $(BUILD)/ata.o: src/ata.c src/ata.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/blockdev.o: src/blockdev.c src/blockdev.h src/ata.h src/ahci.h | $(BUILD)
+$(BUILD)/blockdev.o: src/blockdev.c src/blockdev.h src/ata.h src/ahci.h src/usb.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/fat16.o: src/fat16.c src/fat16.h src/blockdev.h | $(BUILD)
@@ -141,8 +147,8 @@ $(BUILD)/process.o: src/process.c src/process.h src/fat16.h src/elfload.h src/pa
 $(BUILD)/brx.o: src/brx.c src/brx.h src/fat16.h src/console.h src/serial.h src/pmm.h src/tasking.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/dma.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ahci.o $(BUILD)/ata.o $(BUILD)/blockdev.o $(BUILD)/fat16.o $(BUILD)/fat32.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/e1000.o $(BUILD)/net.o linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/dma.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ahci.o $(BUILD)/ata.o $(BUILD)/blockdev.o $(BUILD)/fat16.o $(BUILD)/fat32.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/e1000.o $(BUILD)/net.o
+$(KERNEL): $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/dma.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ahci.o $(BUILD)/ata.o $(BUILD)/blockdev.o $(BUILD)/fat16.o $(BUILD)/fat32.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/e1000.o $(BUILD)/net.o $(BUILD)/ehci.o $(BUILD)/usb.o linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/elf32.o $(BUILD)/elfload.o $(BUILD)/pmm.o $(BUILD)/dma.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/desktop.o $(BUILD)/gdt.o $(BUILD)/gdt_c.o $(BUILD)/interrupts_asm.o $(BUILD)/interrupts_c.o $(BUILD)/console.o $(BUILD)/serial.o $(BUILD)/keyboard.o $(BUILD)/shell.o $(BUILD)/heap.o $(BUILD)/paging.o $(BUILD)/ahci.o $(BUILD)/ata.o $(BUILD)/blockdev.o $(BUILD)/fat16.o $(BUILD)/fat32.o $(BUILD)/tasking.o $(BUILD)/syscall.o $(BUILD)/brx.o $(BUILD)/process.o $(BUILD)/pci.o $(BUILD)/rtl8139.o $(BUILD)/e1000.o $(BUILD)/net.o $(BUILD)/ehci.o $(BUILD)/usb.o
 	@echo "Linked $(KERNEL)"
 
 kernel: tools $(KERNEL)
@@ -192,6 +198,9 @@ check: kernel verify smoke-tools
 	@python3 tools/brmeta.py selftest
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 	@bash scripts/fat32-smoke-test.sh $(KERNEL)
+	@bash scripts/usb-enumeration-test.sh $(KERNEL)
+	@bash scripts/usb-storage-test.sh $(KERNEL)
+	@bash scripts/ehci-storage-test.sh $(KERNEL)
 
 run: kernel
 	qemu-system-i386 -machine pc -m 128M -kernel $(KERNEL)
