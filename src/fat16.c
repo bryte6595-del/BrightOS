@@ -462,6 +462,9 @@ int fat16_delete_root_file(const char *name)
             u8 *entry = &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
             u32 index;
             u32 first_cluster;
+            u32 file_size;
+            u32 cluster_bytes;
+            u32 required_clusters;
             u32 cluster;
             u32 chain_count = 0u;
             u32 entry_offset = entry_index * FAT16_ROOT_ENTRY_SIZE;
@@ -479,6 +482,12 @@ int fat16_delete_root_file(const char *name)
             if (!matches) continue;
 
             first_cluster = read_u16(&entry[26]);
+            file_size = read_u32(&entry[28]);
+            cluster_bytes = sectors_per_cluster * FAT16_SECTOR_SIZE;
+            required_clusters = file_size == 0u ? 0u :
+                (file_size + cluster_bytes - 1u) / cluster_bytes;
+            if (required_clusters > FAT16_WRITE_MAX_CLUSTERS ||
+                (file_size != 0u && first_cluster == 0u)) return 0;
             cluster = first_cluster;
 
             /* Collect and validate the complete chain before any writes. */
@@ -503,6 +512,8 @@ int fat16_delete_root_file(const char *name)
                     cluster = next_cluster;
                 }
             }
+
+            if (chain_count < required_clusters) return 0;
 
             /* Re-read and verify the directory entry after FAT inspection. */
             if (!blockdev_read_sector(directory_lba, sector_buffer)) return 0;
