@@ -157,6 +157,11 @@ static u32 usb_msc_tag;
 static int usb_storage_read_seen;
 static int usb_storage_write_seen;
 
+static int usb_control_transfer(u8 host_type, u8 address,
+                                  u8 low_speed, u8 max_packet,
+                                  struct usb_setup_packet *setup,
+                                  u8 *data, u32 *actual);
+
 static int usb_msc_initialize(usb_device_info_t *device);
 
 static void outb(u16 port, u8 value)
