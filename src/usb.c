@@ -1,10 +1,7 @@
 /*
- * BrightOS UHCI USB 1.1 host-controller core.
- *
- * This first USB layer performs real controller initialization, root-port
- * reset, USB device-address assignment, and descriptor/configuration parsing.
- * HID reports and mass-storage data transfers are deliberately separate
- * follow-on layers; controller detection alone is never reported as a device.
+ * BrightOS USB host stack: UHCI 1.1 and EHCI 2.0 host-controller support.
+ * USB device enumeration, HID boot input, and mass-storage transfers share
+ * this device layer; controller discovery alone is never device support.
  */
 #include "usb.h"
 #include "pci.h"
