@@ -1214,6 +1214,9 @@ int usb_init(void)
     keyboard_count = 0u;
     mouse_count = 0u;
     storage_count = 0u;
+    usb_storage_device_index = 0xFFFFFFFFu;
+    usb_storage_sectors = 0u;
+    usb_msc_tag = 0u;
 
     if (!uhci_init()) {
         serial_write("BRIGHTOS_USB_HOST_UNAVAILABLE\n");
