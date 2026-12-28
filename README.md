@@ -35,6 +35,7 @@ Desktop keyboard shortcuts:
 - `1` through `9`: open a listed root file while File Manager is active.
 - `C`: create `NEWFILE.TXT` and enter the text editor (fails safely if the name already exists).
 - `E`: edit the currently viewed root file.
+- `D` twice: delete the currently viewed root file after confirmation.
 - `F2`: save edits to FAT16 and verify the data by reading it back.
 - `B`: close the editor, then return from the file viewer to the file list.
 - `T`: open the Terminal information window.

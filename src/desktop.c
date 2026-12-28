@@ -630,7 +630,7 @@ void desktop_run(void)
             if (!file_delete_confirm) {
                 file_delete_confirm = 1;
                 file_delete_error = 0;
-                serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_CONFIRM\\n");
+                serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_CONFIRM\n");
             } else {
                 fat16_file_t verify_file;
                 if (fat16_delete_root_file(opened_file_name) &&
@@ -639,11 +639,11 @@ void desktop_run(void)
                     file_delete_confirm = 0;
                     file_delete_error = 0;
                     file_contents_size = 0u;
-                    serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_OK\\n");
+                    serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_OK\n");
                 } else {
                     file_delete_confirm = 0;
                     file_delete_error = 1;
-                    serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_FAILED\\n");
+                    serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_FAILED\n");
                 }
             }
             key = -1;
@@ -653,7 +653,7 @@ void desktop_run(void)
                    (key == 'b' || key == 'B')) {
             file_delete_confirm = 0;
             ui_changed = 1;
-            serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_CANCELLED\\n");
+            serial_write("BRIGHTOS_DESKTOP_FILE_DELETE_CANCELLED\n");
         } else if (active_app == APP_FILES && file_view_active &&
                    !file_editing && (key == 'e' || key == 'E')) {
             file_editing = 1;
@@ -663,12 +663,12 @@ void desktop_run(void)
             file_delete_confirm = 0;
             file_delete_error = 0;
             ui_changed = 1;
-            serial_write("BRIGHTOS_DESKTOP_EDITOR_OPENED\\n");
+            serial_write("BRIGHTOS_DESKTOP_EDITOR_OPENED\n");
         } else if (active_app == APP_FILES && file_view_active &&
                    file_editing && (key == 'b' || key == 'B')) {
             file_editing = 0;
             ui_changed = 1;
-            serial_write("BRIGHTOS_DESKTOP_EDITOR_CLOSED\\n");
+            serial_write("BRIGHTOS_DESKTOP_EDITOR_CLOSED\n");
         } else if (active_app == APP_FILES && file_view_active &&
                    (key == 'b' || key == 'B')) {
             file_view_active = 0;
@@ -676,7 +676,7 @@ void desktop_run(void)
             file_editing = 0;
             file_delete_confirm = 0;
             ui_changed = 1;
-            serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\\n");
+            serial_write("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED\n");
         }
         if (active_app == APP_FILES && file_view_active && file_editing && key >= 0) {
             if (key == '\b') {
