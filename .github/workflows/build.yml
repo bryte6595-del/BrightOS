@@ -121,6 +121,14 @@ jobs:
           command("sendkey b")
           wait_marker("BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED", "File viewer did not return to the file list")
 
+          # NEWTXT is a small, readable file created by the headless storage test.
+          command("sendkey 7")
+          wait_marker("BRIGHTOS_DESKTOP_FILE_OPEN_OK", "File Manager could not open the test text file")
+          command("sendkey d")
+          wait_marker("BRIGHTOS_DESKTOP_FILE_DELETE_CONFIRM", "File Manager did not request delete confirmation")
+          command("sendkey d")
+          wait_marker("BRIGHTOS_DESKTOP_FILE_DELETE_OK", "File Manager could not delete and verify the file")
+
           command("sendkey q")
           deadline = time.monotonic() + 5
           while time.monotonic() < deadline:
@@ -133,7 +141,7 @@ jobs:
           monitor.close()
           PY
           cat build/desktop-qemu.log
-          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_CREATE_OK BRIGHTOS_DESKTOP_EDITOR_OPENED BRIGHTOS_DESKTOP_FILE_SAVE_READBACK_OK BRIGHTOS_DESKTOP_EDITOR_CLOSED BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED BRIGHTOS_CURSOR_SAVE_RESTORE_OK BRIGHTOS_SHELL_AFTER_DESKTOP_READY; do
+          for marker in BRIGHTOS_FRAMEBUFFER_OK BRIGHTOS_BOOT_OK BRIGHTOS_DESKTOP_STARTING BRIGHTOS_MOUSE_OK BRIGHTOS_DESKTOP_READY BRIGHTOS_DESKTOP_FILES_OPENED BRIGHTOS_DESKTOP_FILE_CREATE_OK BRIGHTOS_DESKTOP_EDITOR_OPENED BRIGHTOS_DESKTOP_FILE_SAVE_READBACK_OK BRIGHTOS_DESKTOP_EDITOR_CLOSED BRIGHTOS_DESKTOP_FILE_VIEW_CLOSED BRIGHTOS_DESKTOP_FILE_DELETE_CONFIRM BRIGHTOS_DESKTOP_FILE_DELETE_OK BRIGHTOS_CURSOR_SAVE_RESTORE_OK BRIGHTOS_SHELL_AFTER_DESKTOP_READY; do
             grep -q "$marker" build/desktop-qemu.log || {
               echo "ERROR: graphical desktop test marker missing: $marker" >&2
               cat build/desktop-monitor.log >&2

@@ -26,7 +26,7 @@ The kernel builds as a freestanding ELF32 image for Intel 80486-compatible CPUs.
 - BrightOS-branded desktop, top bar, dock, desktop icons, movable application window, and PS/2 mouse pointer.
 - PS/2 keyboard and mouse input.
 - Settings window reports actual mouse, ATA/FAT16 and PCI network discovery state.
-- File Manager window with FAT16 root-directory listing, text-file viewing, root-level text-file creation, and a bounded text editor. F2 saves changes and verifies the written bytes by reading the file back from disk.
+- File Manager window with FAT16 root-directory listing, text-file viewing, root-level text-file creation, a bounded text editor, and two-step-confirmed root-file deletion. F2 saves changes and verifies the written bytes by reading the file back from disk. File deletion validates the FAT16 cluster chain and verifies the directory entry is gone.
 - Terminal and Settings windows remain informational launch surfaces rather than full interactive applications. Pressing Q returns to the full text shell.
 - Pointer-only movement uses a saved-under cursor update instead of repainting the entire desktop. Full redraws are reserved for actual window or application changes.
 
@@ -35,6 +35,7 @@ Desktop keyboard shortcuts:
 - `1` through `9`: open a listed root file while File Manager is active.
 - `C`: create `NEWFILE.TXT` and enter the text editor (fails safely if the name already exists).
 - `E`: edit the currently viewed root file.
+- `D` twice: delete the currently viewed root file after confirmation.
 - `F2`: save edits to FAT16 and verify the data by reading it back.
 - `B`: close the editor, then return from the file viewer to the file list.
 - `T`: open the Terminal information window.
@@ -54,9 +55,9 @@ Desktop keyboard shortcuts:
 
 - Legacy ATA PIO discovery across primary/secondary channels and master/slave positions; bounded polling, LBA28 sector reads/writes and flush support.
 - AHCI SATA discovery, IDENTIFY DEVICE and bounded read-only LBA48 sector reads through the shared block-device interface.
-- FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement and basic directory operations.
+- FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement, deletion, and basic directory operations.
 - FAT32 support for superfloppy and primary MBR volumes, including VFAT long-filename listing/lookup, file reads, and 8.3 root-file creation/replacement. Writes are bounded to 128 clusters per file. QEMU tests cover long-name reads and multi-cluster create/replace/readback. Long-filename creation/writes, nested directories, GPT partition discovery and FSInfo/free-space updates are not implemented; non-ASCII UTF-16 names display as `?`.
-- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression) and `dns HOST`.
+- A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `rm`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression) and `dns HOST`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
 ## Build and test
