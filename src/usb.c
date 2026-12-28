@@ -17,7 +17,9 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
-#define USB_HOST_UHCI 0u\n#define USB_HOST_EHCI 1u\n#define UHCI_CLASS 0x0Cu
+#define USB_HOST_UHCI 0u
+#define USB_HOST_EHCI 1u
+#define UHCI_CLASS 0x0Cu
 #define UHCI_SUBCLASS 0x03u
 #define UHCI_PROG_IF 0x00u
 #define UHCI_REG_COMMAND 0x00u
