@@ -120,7 +120,7 @@ static void shell_print_file(const u8 *buffer, u32 length)
 static void shell_execute(const char *command)
 {
     if (string_equal(command, "help")) {
-        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, hardware, usb, net, dns HOST, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
+        shell_write("Commands: help, about, mem, heap, paging, tasks, pci, hardware, usb, net, dns HOST, disk, ls [DIR], cat NAME, write NAME TEXT, mkdir NAME, rm NAME, run APP, exec ELF, uptime, clear, writetest, fat32test (QEMU only)\n");
         serial_write("BRIGHTOS_SHELL_HELP_OK\n");
     } else if (string_equal(command, "about")) {
         shell_write("BrightOS: original x86 operating-system kernel.\n");
@@ -352,6 +352,20 @@ static void shell_execute(const char *command)
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_DIR_OK\n");
+        }
+    } else if (string_starts_with(command, "rm ") && command[3] != '\0') {
+        if (!fat16_is_mounted()) {
+            shell_write("File deletion currently requires a mounted FAT16 volume.\n");
+        } else if (fat16_delete_root_file(command + 3)) {
+            fat16_file_t deleted_file;
+            if (fat16_find_root(command + 3, &deleted_file) == 0) {
+                shell_write("File deleted.\n");
+                serial_write("BRIGHTOS_FAT16_DELETE_OK\n");
+            } else {
+                shell_write("File deletion verification failed.\n");
+            }
+        } else {
+            shell_write("File deletion failed (file missing, invalid chain, or disk error).\n");
         }
     } else if (string_starts_with(command, "mkdir ") && command[6] != '\0') {
         if (fat16_create_root_directory(command + 6)) {

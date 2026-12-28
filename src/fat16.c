@@ -425,6 +425,77 @@ static int write_fat_entry(u32 cluster, u16 value)
 }
 
 
+
+/*
+ * Delete a regular file from the FAT16 root directory.
+ * Validate the complete cluster chain before changing on-disk metadata.
+ */
+int fat16_delete_root_file(const char *name)
+{
+    u8 short_name[11];
+    u32 sector_index;
+
+    if (!mounted || name == (const char *)0 ||
+        !make_short_name(name, short_name)) return 0;
+
+    for (sector_index = 0u; sector_index < root_dir_sectors; ++sector_index) {
+        u32 entry_index;
+        if (!blockdev_read_sector(volume_start_lba + first_root_sector +
+                                  sector_index, sector_buffer)) return 0;
+
+        for (entry_index = 0u;
+             entry_index < FAT16_SECTOR_SIZE / FAT16_ROOT_ENTRY_SIZE;
+             ++entry_index) {
+            u8 *entry = &sector_buffer[entry_index * FAT16_ROOT_ENTRY_SIZE];
+            u32 index, cluster, steps = 0u;
+            int matches = 1;
+
+            if (entry[0] == FAT16_END_OF_DIR) return 0;
+            if (!is_regular_file(entry)) continue;
+            for (index = 0u; index < 11u; ++index) {
+                if (entry[index] != short_name[index]) {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (!matches) continue;
+
+            cluster = read_u16(&entry[26]);
+            /* Validate the chain before modifying the directory or FAT. */
+            while (cluster != 0u && steps++ < cluster_count) {
+                u16 next_cluster;
+                if (cluster < 2u || cluster >= cluster_count + 2u ||
+                    !read_fat_entry(cluster, &next_cluster) ||
+                    next_cluster == FAT16_BAD_CLUSTER) return 0;
+                if (next_cluster >= FAT16_EOC_MIN) {
+                    cluster = 0u;
+                    break;
+                }
+                if (next_cluster < 2u ||
+                    next_cluster >= cluster_count + 2u) return 0;
+                cluster = next_cluster;
+            }
+            if (cluster != 0u) return 0;
+
+            entry[0] = FAT16_DELETED;
+            if (!blockdev_write_sector(volume_start_lba + first_root_sector +
+                                       sector_index, sector_buffer)) return 0;
+
+            cluster = read_u16(&entry[26]);
+            steps = 0u;
+            while (cluster != 0u && steps++ < cluster_count) {
+                u16 next_cluster;
+                if (!read_fat_entry(cluster, &next_cluster) ||
+                    !write_fat_entry(cluster, 0u)) return 0;
+                if (next_cluster >= FAT16_EOC_MIN) return 1;
+                cluster = next_cluster;
+            }
+            return cluster == 0u;
+        }
+    }
+    return 0;
+}
+
 /* Batch allocated-chain metadata updates into one write per affected FAT sector. */
 static int write_cluster_chain(const u16 *clusters, u32 count, int clear)
 {
