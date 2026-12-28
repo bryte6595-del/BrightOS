@@ -110,6 +110,7 @@ static int mouse_failure(const char *stage)
     serial_write("\n");
     serial_write_hex("BRIGHTOS_MOUSE_STATUS=", last_controller_status);
     if (usb_mouse_count() != 0u) {
+        (void)controller_command(0xAEu);
         initialized = 1;
         serial_write("BRIGHTOS_USB_MOUSE_INPUT_READY\n");
         return 1;

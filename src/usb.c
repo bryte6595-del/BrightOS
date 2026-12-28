@@ -11,6 +11,8 @@
 #include "dma.h"
 #include "serial.h"
 #include "interrupts.h"
+#include "keyboard.h"
+#include "mouse.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -651,7 +653,7 @@ static int usb_enumerate_port(u32 port_index)
         hid_setup.length = 0u;
         if (!uhci_control_transfer(address, low_speed, max_packet,
                                    &hid_setup, (u8 *)0, &hid_actual)) {
-            serial_write("BRIGHTOS_USB_HID_SET_PROTOCOL_UNAVAILABLE\\n");
+            serial_write("BRIGHTOS_USB_HID_SET_PROTOCOL_UNAVAILABLE\n");
         }
         hid_setup.request = USB_REQ_SET_IDLE;
         hid_setup.value = 0u;
@@ -869,7 +871,7 @@ static void usb_keyboard_report(usb_device_info_t *device, const u8 *report)
     }
     if (changed && !usb_keyboard_input_seen) {
         usb_keyboard_input_seen = 1;
-        serial_write("BRIGHTOS_USB_KEYBOARD_INPUT_OK\\n");
+        serial_write("BRIGHTOS_USB_KEYBOARD_INPUT_OK\n");
     }
 }
 
@@ -888,7 +890,7 @@ static void usb_mouse_report(usb_device_info_t *device, const u8 *report,
         device->previous_mouse_buttons = buttons;
         if (!usb_mouse_input_seen) {
             usb_mouse_input_seen = 1;
-            serial_write("BRIGHTOS_USB_MOUSE_INPUT_OK\\n");
+            serial_write("BRIGHTOS_USB_MOUSE_INPUT_OK\n");
         }
     }
 }

@@ -80,12 +80,9 @@ int keyboard_getchar(void)
     int raw;
 
     for (;;) {
+        usb_poll();
         raw = keyboard_read_scancode();
-        if (raw < 0) {
-            usb_poll();
-            raw = keyboard_read_scancode();
-            if (raw < 0) raw = keyboard_read_injected();
-        }
+        if (raw < 0) raw = keyboard_read_injected();
         if (raw < 0) break;
         u8 scancode = (u8)raw;
         u8 code;
