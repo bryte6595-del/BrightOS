@@ -357,10 +357,10 @@ static void shell_execute(const char *command)
             serial_write("BRIGHTOS_SHELL_LS_DIR_OK\n");
             if (fat32_is_mounted()) {
                 u32 path_index;
-                serial_write("BRIGHTOS_FAT32_DIR_LIST_OK\\n");
+                serial_write("BRIGHTOS_FAT32_DIR_LIST_OK\n");
                 for (path_index = 0u; command[3u + path_index]; ++path_index) {
                     if (command[3u + path_index] == '/') {
-                        serial_write("BRIGHTOS_FAT32_NESTED_LIST_OK\\n");
+                        serial_write("BRIGHTOS_FAT32_NESTED_LIST_OK\n");
                         break;
                     }
                 }
@@ -386,12 +386,12 @@ static void shell_execute(const char *command)
             shell_write("Directory created.\n");
             serial_write(fat16_is_mounted() ?
                          "BRIGHTOS_FAT16_MKDIR_OK\n" :
-                         "BRIGHTOS_FAT32_MKDIR_OK\\n");
+                         "BRIGHTOS_FAT32_MKDIR_OK\n");
             if (!fat16_is_mounted()) {
                 u32 path_index;
                 for (path_index = 0u; command[6u + path_index]; ++path_index) {
                     if (command[6u + path_index] == '/') {
-                        serial_write("BRIGHTOS_FAT32_NESTED_MKDIR_OK\\n");
+                        serial_write("BRIGHTOS_FAT32_NESTED_MKDIR_OK\n");
                         break;
                     }
                 }
