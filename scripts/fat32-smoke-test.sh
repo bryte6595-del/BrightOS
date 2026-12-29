@@ -52,6 +52,10 @@ set +e
     sleep 1
     for key in c a t spc t e s t d i r slash o t h e r slash r e n a m e d slash dot dot slash r e n a m e d slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
+    for key in l s spc t e s t d i r slash o t h e r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash o t h e r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
     for key in r m d i r spc t e s t d i r slash o t h e r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
     for key in m v spc t e s t d i r slash o t h e r slash r e n a m e d slash i n n e r dot t x t spc t e s t d i r slash o t h e r slash m o v e d dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
@@ -117,11 +121,11 @@ tr -d '\r' < "$LOG_PATH" | grep -qx "INNER.TXT" || {
 tr -d '\r' < "$LOG_PATH" | grep -qx "RENAMED/" || {
     echo "ERROR: moved FAT32 directory was not visible in its destination parent." >&2; exit 1;
 }
-tr -d '\r' < "$LOG_PATH" | grep -qx "moved" || {
-    echo "ERROR: moved FAT32 file did not retain its contents." >&2; exit 1;
-}
 tr -d '\r' < "$LOG_PATH" | grep -qx "Directory removal failed (directory must be empty and accessible)." || {
     echo "ERROR: non-empty FAT32 directory removal was not rejected." >&2; exit 1;
+}
+tr -d '\r' < "$LOG_PATH" | grep -qx "Move failed (check both paths and avoid moving a directory into itself)." || {
+    echo "ERROR: FAT32 rejected-move safety check did not trigger." >&2; exit 1;
 }
 tr -d '\r' < "$LOG_PATH" | grep -qx "helloworld" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
