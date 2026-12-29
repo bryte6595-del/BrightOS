@@ -44,13 +44,13 @@ set +e
     sleep 1
     for key in m k d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
-    for key in r d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    for key in r m d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
     for key in m v spc t e s t d i r slash s u b d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
     for key in c a t spc t e s t d i r slash r e n a m e d slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
-    for key in r d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    for key in r m d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
     for key in l s spc t e s t d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
