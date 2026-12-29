@@ -740,31 +740,6 @@ int fat32_create_root_directory(const char *name)
             sector[ENTRY_SIZE + 26u] = (u8)parent;
             sector[ENTRY_SIZE + 27u] = (u8)(parent >> 8);
         }
-        if (!read_rel(lba, sector)) {
-            (void)write_fat_entry32(new_cluster, 0u);
-            return 0;
-        }
-        /* Re-zero after read_rel, which uses the same sector buffer. */
-        for (j = 0u; j < SECTOR_SIZE; ++j) sector[j] = 0u;
-        if (i == 0u) {
-            u32 parent = root_cluster;
-            for (j = 0u; j < 11u; ++j) {
-                sector[j] = (u8)' ';
-                sector[ENTRY_SIZE + j] = (u8)' ';
-            }
-            sector[0] = (u8)'.'; sector[11] = ATTR_DIR;
-            sector[20] = (u8)(new_cluster >> 16);
-            sector[21] = (u8)(new_cluster >> 24);
-            sector[26] = (u8)new_cluster;
-            sector[27] = (u8)(new_cluster >> 8);
-            sector[ENTRY_SIZE] = (u8)'.';
-            sector[ENTRY_SIZE + 1u] = (u8)'.';
-            sector[ENTRY_SIZE + 11u] = ATTR_DIR;
-            sector[ENTRY_SIZE + 20u] = (u8)(parent >> 16);
-            sector[ENTRY_SIZE + 21u] = (u8)(parent >> 24);
-            sector[ENTRY_SIZE + 26u] = (u8)parent;
-            sector[ENTRY_SIZE + 27u] = (u8)(parent >> 8);
-        }
         if (!blockdev_write_sector(volume_start + lba, sector)) {
             (void)write_fat_entry32(new_cluster, 0u);
             return 0;
