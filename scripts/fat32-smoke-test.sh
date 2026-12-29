@@ -36,6 +36,12 @@ set +e
     sleep 1
     for key in l s spc t e s t d i r slash s u b d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
+    for key in w r i t e spc t e s t d i r slash s u b d i r slash i n n e r dot t x t spc n e s t e d h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in c a t spc t e s t d i r slash s u b d i r slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in l s spc t e s t d i r slash s u b d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
     for key in c a t spc l o n g spc f i l e n a m e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
     for key in w r i t e spc n e w f i l e spc h e l l o w o r l d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
@@ -61,7 +67,7 @@ set +e
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK BRIGHTOS_FAT32_NESTED_WRITE_OK BRIGHTOS_FAT32_NESTED_READ_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "long filename" "$LOG_PATH" || {
@@ -76,6 +82,12 @@ tr -d '\r' < "$LOG_PATH" | grep -qx "File creation failed (invalid name, no spac
 tr -d '\r' < "$LOG_PATH" | grep -qx "longwritepassed" || {
     echo "ERROR: FAT32 long-name creation/readback did not preserve contents." >&2; exit 1;
 }
+tr -d '\r' < "$LOG_PATH" | grep -qx "nestedhello" || {
+    echo "ERROR: nested FAT32 file write/read did not preserve contents." >&2; exit 1;
+}
+tr -d '\r' < "$LOG_PATH" | grep -qx "INNER.TXT" || {
+    echo "ERROR: nested FAT32 directory listing did not show the new file." >&2; exit 1;
+}
 tr -d '\r' < "$LOG_PATH" | grep -qx "helloworld" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
 }
@@ -85,4 +97,4 @@ grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
 if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
     echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
 fi
-echo "QEMU FAT32 mount, root and nested directory creation/listing, long-filename listing/read/write, and multi-cluster replacement test passed."
+echo "QEMU FAT32 mount, root and nested directory creation/listing, nested file write/read, long-filename root write, and multi-cluster replacement test passed."
