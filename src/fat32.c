@@ -1218,21 +1218,24 @@ static int directory_empty32(u32 directory)
 }
 
 /* Validate the complete chain before freeing any cluster. */
-static int free_cluster_chain32(u32 first)
+static int validate_cluster_chain32(u32 first)
 {
     u32 cl = first, steps = 0u;
     if (first < 2u || first >= cluster_count + 2u) return 0;
     while (steps++ < cluster_count) {
         u32 next;
         if (!read_fat_entry32(cl, &next)) return 0;
-        if (next >= FAT_EOC) break;
-        if (next < 2u || next >= cluster_count + 2u || next == FAT_BAD)
-            return 0;
+        if (next >= FAT_EOC) return 1;
+        if (next < 2u || next >= cluster_count + 2u) return 0;
         cl = next;
     }
-    if (steps > cluster_count) return 0;
-    cl = first;
-    steps = 0u;
+    return 0;
+}
+
+static int free_cluster_chain32(u32 first)
+{
+    u32 cl = first, steps = 0u;
+    if (!validate_cluster_chain32(first)) return 0;
     while (steps++ < cluster_count) {
         u32 next;
         if (!read_fat_entry32(cl, &next) || !write_fat_entry32(cl, 0u))
@@ -1252,7 +1255,7 @@ int fat32_remove_directory(const char *path)
                           &directory, &is_directory) != 1 || !is_directory)
         return 0;
     empty = directory_empty32(directory);
-    if (empty != 1) return 0;
+    if (empty != 1 || !validate_cluster_chain32(directory)) return 0;
     if (!blockdev_read_sector(entry_lba, sector)) return 0;
     if (!(sector[entry_offset + 11u] & ATTR_DIR) ||
         sector[entry_offset] == 0xE5u) return 0;
