@@ -1218,21 +1218,24 @@ static int directory_empty32(u32 directory)
 }
 
 /* Validate the complete chain before freeing any cluster. */
-static int free_cluster_chain32(u32 first)
+static int validate_cluster_chain32(u32 first)
 {
     u32 cl = first, steps = 0u;
     if (first < 2u || first >= cluster_count + 2u) return 0;
     while (steps++ < cluster_count) {
         u32 next;
         if (!read_fat_entry32(cl, &next)) return 0;
-        if (next >= FAT_EOC) break;
-        if (next < 2u || next >= cluster_count + 2u || next == FAT_BAD)
-            return 0;
+        if (next >= FAT_EOC) return 1;
+        if (next < 2u || next >= cluster_count + 2u) return 0;
         cl = next;
     }
-    if (steps > cluster_count) return 0;
-    cl = first;
-    steps = 0u;
+    return 0;
+}
+
+static int free_cluster_chain32(u32 first)
+{
+    u32 cl = first, steps = 0u;
+    if (!validate_cluster_chain32(first)) return 0;
     while (steps++ < cluster_count) {
         u32 next;
         if (!read_fat_entry32(cl, &next) || !write_fat_entry32(cl, 0u))
@@ -1252,7 +1255,7 @@ int fat32_remove_directory(const char *path)
                           &directory, &is_directory) != 1 || !is_directory)
         return 0;
     empty = directory_empty32(directory);
-    if (empty != 1) return 0;
+    if (empty != 1 || !validate_cluster_chain32(directory)) return 0;
     if (!blockdev_read_sector(entry_lba, sector)) return 0;
     if (!(sector[entry_offset + 11u] & ATTR_DIR) ||
         sector[entry_offset] == 0xE5u) return 0;
@@ -1288,4 +1291,147 @@ int fat32_rename_path(const char *old_path, const char *new_path)
     for (i = 0u; i < 11u; ++i)
         sector[entry_offset + i] = new_name[i];
     return blockdev_write_sector(entry_lba, sector);
+}
+
+
+static int directory_is_descendant32(u32 candidate, u32 ancestor)
+{
+    u32 current = candidate, steps = 0u;
+    while (steps++ < cluster_count) {
+        u32 s, parent = 0u;
+        int found = 0;
+        if (current == ancestor) return 1;
+        if (current == root_cluster) return 0;
+        if (current < 2u || current >= cluster_count + 2u) return -1;
+        if (!read_rel(cluster_lba(current), sector)) return -1;
+        for (s = 0u; s < 16u; ++s) {
+            const u8 *entry = &sector[s * ENTRY_SIZE];
+            if (entry[0] == '.' && entry[1] == '.') {
+                parent = ((u32)rd16(&entry[20]) << 16) | rd16(&entry[26]);
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return -1;
+        current = parent < 2u ? root_cluster : parent;
+    }
+    return -1;
+}
+
+static int update_dotdot32(u32 directory, u32 parent)
+{
+    u32 s, parent_cluster = parent == root_cluster ? 0u : parent;
+    if (directory < 2u || directory >= cluster_count + 2u) return 0;
+    if (!read_rel(cluster_lba(directory), sector)) return 0;
+    for (s = 0u; s < 16u; ++s) {
+        u32 offset = s * ENTRY_SIZE;
+        if (sector[offset] == '.' && sector[offset + 1u] == '.') {
+            sector[offset + 20u] = (u8)(parent_cluster >> 16);
+            sector[offset + 21u] = (u8)(parent_cluster >> 24);
+            sector[offset + 26u] = (u8)parent_cluster;
+            sector[offset + 27u] = (u8)(parent_cluster >> 8);
+            return blockdev_write_sector(volume_start + cluster_lba(directory), sector);
+        }
+    }
+    return 0;
+}
+
+int fat32_move_path(const char *old_path, const char *new_path)
+{
+    char old_leaf[13], new_leaf[13];
+    u8 old_name[11], new_name[11], saved_entry[ENTRY_SIZE];
+    u32 old_parent, new_parent, old_lba, old_offset, first_cluster;
+    u32 new_lba, new_offset, i;
+    int is_directory, moved_parent = 0;
+
+    if (!mounted ||
+        !split_file_path32(old_path, old_leaf, &old_parent) ||
+        !split_file_path32(new_path, new_leaf, &new_parent) ||
+        !make_short_name32(old_leaf, old_name) ||
+        !make_short_name32(new_leaf, new_name)) return 0;
+    for (i = 0u; i < 11u; ++i)
+        if (old_name[i] != new_name[i]) break;
+    if (i == 11u && old_parent == new_parent) return 1;
+    if (directory_lookup32(new_parent, new_name, (u32 *)0) != 0) return 0;
+    if (find_entry_path32(old_path, (u32 *)0, &old_lba, &old_offset,
+                          &first_cluster, &is_directory) != 1) return 0;
+    if (is_directory) {
+        if (!validate_cluster_chain32(first_cluster)) return 0;
+        if (old_parent != new_parent &&
+            directory_is_descendant32(new_parent, first_cluster) != 0)
+            return 0;
+    } else if (first_cluster != 0u &&
+               !validate_cluster_chain32(first_cluster)) {
+        return 0;
+    }
+
+    if (!blockdev_read_sector(old_lba, sector)) return 0;
+    for (i = 0u; i < ENTRY_SIZE; ++i)
+        saved_entry[i] = sector[old_offset + i];
+    if (saved_entry[0] == 0u || saved_entry[0] == 0xE5u) return 0;
+    for (i = 0u; i < 11u; ++i) saved_entry[i] = new_name[i];
+
+    if (!directory_slot32(new_parent, &new_lba, &new_offset)) return 0;
+    if (!blockdev_read_sector(new_lba, sector)) return 0;
+    if (sector[new_offset] != 0u && sector[new_offset] != 0xE5u) return 0;
+    for (i = 0u; i < ENTRY_SIZE; ++i)
+        sector[new_offset + i] = saved_entry[i];
+    if (!blockdev_write_sector(new_lba, sector)) return 0;
+
+    if (is_directory && old_parent != new_parent) {
+        if (!update_dotdot32(first_cluster, new_parent)) {
+            if (blockdev_read_sector(new_lba, sector)) {
+                sector[new_offset] = 0xE5u;
+                (void)blockdev_write_sector(new_lba, sector);
+            }
+            return 0;
+        }
+        moved_parent = 1;
+    }
+
+    if (!blockdev_read_sector(old_lba, sector)) {
+        if (blockdev_read_sector(new_lba, sector)) {
+            sector[new_offset] = 0xE5u;
+            (void)blockdev_write_sector(new_lba, sector);
+        }
+        if (moved_parent) (void)update_dotdot32(first_cluster, old_parent);
+        return 0;
+    }
+    if (sector[old_offset] == 0u || sector[old_offset] == 0xE5u) {
+        if (blockdev_read_sector(new_lba, sector)) {
+            sector[new_offset] = 0xE5u;
+            (void)blockdev_write_sector(new_lba, sector);
+        }
+        if (moved_parent) (void)update_dotdot32(first_cluster, old_parent);
+        return 0;
+    }
+    sector[old_offset] = 0xE5u;
+    if (!blockdev_write_sector(old_lba, sector)) {
+        if (blockdev_read_sector(new_lba, sector)) {
+            sector[new_offset] = 0xE5u;
+            (void)blockdev_write_sector(new_lba, sector);
+        }
+        if (moved_parent) (void)update_dotdot32(first_cluster, old_parent);
+        return 0;
+    }
+    return 1;
+}
+
+int fat32_delete_path_file(const char *path)
+{
+    u32 entry_lba, entry_offset, first_cluster;
+    int is_directory;
+    if (!mounted ||
+        find_entry_path32(path, (u32 *)0, &entry_lba, &entry_offset,
+                          &first_cluster, &is_directory) != 1 ||
+        is_directory) return 0;
+    if (first_cluster != 0u && !validate_cluster_chain32(first_cluster))
+        return 0;
+    if (!blockdev_read_sector(entry_lba, sector)) return 0;
+    if (sector[entry_offset] == 0u || sector[entry_offset] == 0xE5u ||
+        (sector[entry_offset + 11u] & ATTR_DIR)) return 0;
+    sector[entry_offset] = 0xE5u;
+    if (!blockdev_write_sector(entry_lba, sector)) return 0;
+    if (first_cluster == 0u) return 1;
+    return free_cluster_chain32(first_cluster);
 }
