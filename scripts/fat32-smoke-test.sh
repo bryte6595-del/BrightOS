@@ -46,11 +46,25 @@ set +e
     sleep 1
     for key in r m d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
-    for key in m v spc t e s t d i r slash s u b d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    for key in m k d i r spc t e s t d i r slash o t h e r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
-    for key in c a t spc t e s t d i r slash r e n a m e d slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    for key in m v spc t e s t d i r slash r e n a m e d spc t e s t d i r slash o t h e r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
-    for key in r m d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    for key in c a t spc t e s t d i r slash o t h e r slash r e n a m e d slash dot dot slash r e n a m e d slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash o t h e r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in m v spc t e s t d i r slash o t h e r slash r e n a m e d slash i n n e r dot t x t spc t e s t d i r slash o t h e r slash m o v e d dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in c a t spc t e s t d i r slash o t h e r slash m o v e d dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in m v spc t e s t d i r slash o t h e r spc t e s t d i r slash o t h e r slash c h i l d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m spc t e s t d i r slash o t h e r slash m o v e d dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash o t h e r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash o t h e r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
     for key in l s spc t e s t d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
@@ -79,7 +93,7 @@ set +e
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK BRIGHTOS_FAT32_NESTED_WRITE_OK BRIGHTOS_FAT32_NESTED_READ_OK BRIGHTOS_FAT32_RMDIR_OK BRIGHTOS_FAT32_RENAME_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK BRIGHTOS_FAT32_NESTED_WRITE_OK BRIGHTOS_FAT32_NESTED_READ_OK BRIGHTOS_FAT32_RMDIR_OK BRIGHTOS_FAT32_RENAME_OK BRIGHTOS_FAT32_MOVE_OK BRIGHTOS_FAT32_DELETE_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "long filename" "$LOG_PATH" || {
@@ -101,7 +115,10 @@ tr -d '\r' < "$LOG_PATH" | grep -qx "INNER.TXT" || {
     echo "ERROR: nested FAT32 directory listing did not show the new file." >&2; exit 1;
 }
 tr -d '\r' < "$LOG_PATH" | grep -qx "RENAMED/" || {
-    echo "ERROR: renamed FAT32 directory was not visible in its parent." >&2; exit 1;
+    echo "ERROR: moved FAT32 directory was not visible in its destination parent." >&2; exit 1;
+}
+tr -d '\r' < "$LOG_PATH" | grep -qx "moved" || {
+    echo "ERROR: moved FAT32 file did not retain its contents." >&2; exit 1;
 }
 tr -d '\r' < "$LOG_PATH" | grep -qx "Directory removal failed (directory must be empty and accessible)." || {
     echo "ERROR: non-empty FAT32 directory removal was not rejected." >&2; exit 1;
@@ -115,4 +132,4 @@ grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
 if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
     echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
 fi
-echo "QEMU FAT32 mount, root and nested directory creation/listing, nested file write/read, empty-directory removal, same-parent directory rename, and non-empty removal protection passed."
+echo "QEMU FAT32 mount, root and nested directory creation/listing, nested file operations, empty-directory removal, cross-directory file/directory moves, and non-empty/cycle protection passed."
