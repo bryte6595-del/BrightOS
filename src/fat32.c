@@ -1245,10 +1245,10 @@ static int free_cluster_chain32(u32 first)
 
 int fat32_remove_directory(const char *path)
 {
-    u32 parent, entry_lba, entry_offset, directory;
+    u32 entry_lba, entry_offset, directory;
     int is_directory, empty;
     if (!mounted) return 0;
-    if (find_entry_path32(path, &parent, &entry_lba, &entry_offset,
+    if (find_entry_path32(path, (u32 *)0, &entry_lba, &entry_offset,
                           &directory, &is_directory) != 1 || !is_directory)
         return 0;
     empty = directory_empty32(directory);
@@ -1265,7 +1265,7 @@ int fat32_rename_path(const char *old_path, const char *new_path)
 {
     char old_leaf[13], new_leaf[13];
     u8 old_name[11], new_name[11];
-    u32 old_parent, new_parent, entry_lba, entry_offset, first_cluster;
+    u32 old_parent, new_parent, entry_lba, entry_offset;
     int is_directory;
     u32 i;
     if (!mounted ||
@@ -1280,7 +1280,7 @@ int fat32_rename_path(const char *old_path, const char *new_path)
     if (directory_lookup32(new_parent, new_name, (u32 *)0) != 0)
         return 0;
     if (find_entry_path32(old_path, (u32 *)0, &entry_lba, &entry_offset,
-                          &first_cluster, &is_directory) != 1) return 0;
+                          (u32 *)0, &is_directory) != 1) return 0;
     if (!blockdev_read_sector(entry_lba, sector)) return 0;
     if (sector[entry_offset] == 0xE5u ||
         ((sector[entry_offset + 11u] & ATTR_DIR) != 0u) != is_directory)
