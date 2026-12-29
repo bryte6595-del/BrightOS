@@ -348,8 +348,8 @@ static void shell_execute(const char *command)
         int count = fat16_is_mounted() ?
                     fat16_list_directory(command + 3, directory_buffer,
                                          sizeof(directory_buffer)) :
-                    fat32_list_directory(command + 3, directory_buffer,
-                                         sizeof(directory_buffer));
+                    fat32_list_path(command + 3, directory_buffer,
+                                    sizeof(directory_buffer));
         if (count < 0) {
             shell_write("Directory not found or read error.\n");
         } else {
@@ -373,7 +373,7 @@ static void shell_execute(const char *command)
         }
     } else if (string_starts_with(command, "mkdir ") && command[6] != '\0') {
         if ((fat16_is_mounted() && fat16_create_root_directory(command + 6)) ||
-            (!fat16_is_mounted() && fat32_create_root_directory(command + 6))) {
+            (!fat16_is_mounted() && fat32_create_directory(command + 6))) {
             shell_write("Directory created.\n");
             serial_write(fat16_is_mounted() ?
                          "BRIGHTOS_FAT16_MKDIR_OK\n" :
