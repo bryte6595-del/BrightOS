@@ -493,7 +493,12 @@ static void shell_execute(const char *command)
         int find_result = fat16_is_mounted() ? fat16_find_root(command + 4, &file) : 0;
         fat32_file_t fat32_file;
         int use_fat32 = 0;
-        if (!fat16_is_mounted()) {\n            find_result = fat32_find_root(command + 4, &fat32_file);\n            if (find_result == 0)\n                find_result = fat32_find_path(command + 4, &fat32_file);\n            use_fat32 = find_result > 0;\n        }
+        if (!fat16_is_mounted()) {
+            find_result = fat32_find_root(command + 4, &fat32_file);
+            if (find_result == 0)
+                find_result = fat32_find_path(command + 4, &fat32_file);
+            use_fat32 = find_result > 0;
+        }
 
         if (find_result == 0) {
             shell_write("File not found.\n");
