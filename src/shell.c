@@ -476,7 +476,7 @@ static void shell_execute(const char *command)
                 u32 path_index, base_start = 0u;
                 for (path_index = 0u; filename[path_index]; ++path_index)
                     if (filename[path_index] == '/') base_start = path_index + 1u;
-                if (name_length - base_start > 8u)
+                if (base_start == 0u && name_length > 8u)
                     serial_write("BRIGHTOS_FAT32_LFN_WRITE_OK\n");
                 serial_write("BRIGHTOS_FAT32_WRITE_OK\n");
                 for (path_index = 0u; filename[path_index]; ++path_index) {
@@ -493,7 +493,7 @@ static void shell_execute(const char *command)
         int find_result = fat16_is_mounted() ? fat16_find_root(command + 4, &file) : 0;
         fat32_file_t fat32_file;
         int use_fat32 = 0;
-        if (!fat16_is_mounted()) { find_result = fat32_find_path(command + 4, &fat32_file); use_fat32 = find_result > 0; }
+        if (!fat16_is_mounted()) {\n            find_result = fat32_find_root(command + 4, &fat32_file);\n            if (find_result == 0)\n                find_result = fat32_find_path(command + 4, &fat32_file);\n            use_fat32 = find_result > 0;\n        }
 
         if (find_result == 0) {
             shell_write("File not found.\n");
