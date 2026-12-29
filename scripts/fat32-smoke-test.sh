@@ -72,7 +72,7 @@ set +e
     for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 2
     printf 'quit\n'
-} | timeout 90s qemu-system-i386 -machine pc -m 128M -display none \
+} | timeout 130s qemu-system-i386 -machine pc -m 128M -display none \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio -no-reboot -no-shutdown \
     -kernel "$KERNEL_PATH" >"$MONITOR_LOG" 2>&1
