@@ -60,6 +60,24 @@ Desktop keyboard shortcuts:
 - A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `rmdir`, `mv`, `rm`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression) and `dns HOST`.
 - Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
 
+## FAT32 directory commands
+
+FAT32 paths can be used with the shell's directory and file commands. For example:
+
+```text
+mkdir DOCS
+mkdir DOCS/WORK
+write DOCS/WORK/NOTES.TXT hello
+ls DOCS/WORK
+cat DOCS/WORK/NOTES.TXT
+mv DOCS/WORK/NOTES.TXT DOCS/NOTES.TXT
+rm DOCS/NOTES.TXT
+rmdir DOCS/WORK
+rmdir DOCS
+```
+
+Path components currently use 8.3 names. `mv` can rename or move a file/directory within the FAT32 volume and rejects directory cycles. `rmdir` only removes empty directories; recursive deletion and nested VFAT long-name creation are not implemented.
+
 ## Build and test
 
 - `make`: build and verify the kernel.
