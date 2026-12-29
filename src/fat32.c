@@ -935,11 +935,12 @@ int fat32_create_directory(const char *path)
     if (!mounted || !path || !path[0]) return 0;
     while (path[length]) {
         if (length >= 255u) return 0;
-        if (path[length] == '/') slash = length;
         ++length;
     }
     while (length && path[length - 1u] == '/') --length;
     if (!length) return 0;
+    for (i = 0u; i < length; ++i)
+        if (path[i] == '/') slash = i;
     {
         u32 leaf_start = slash == 0xFFFFFFFFu ? 0u : slash + 1u;
         u32 leaf_length = length - leaf_start;
