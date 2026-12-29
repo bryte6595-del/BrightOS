@@ -366,10 +366,41 @@ static int make_lfn_alias32(const char *name, u8 output[11], u32 *name_length)
     return 1;
 }
 
+static int resolve_directory32(const char *path, u32 *result);
+static int directory_slot32(u32 directory, u32 *slot_lba, u32 *slot_offset);
+
+static int split_file_path32(const char *path, char leaf[13], u32 *parent)
+{
+    char parent_path[256];
+    u32 length = 0u, slash = 0xFFFFFFFFu, i, start;
+    if (!path || !parent || !path[0]) return 0;
+    while (path[length]) {
+        if (length >= 255u) return 0;
+        ++length;
+    }
+    while (length && path[length - 1u] == '/') --length;
+    if (!length) return 0;
+    for (i = 0u; i < length; ++i)
+        if (path[i] == '/') slash = i;
+    start = slash == 0xFFFFFFFFu ? 0u : slash + 1u;
+    if (length - start == 0u || length - start > 12u) return 0;
+    for (i = 0u; i < length - start; ++i) leaf[i] = path[start + i];
+    leaf[length - start] = '\0';
+    *parent = root_cluster;
+    if (slash != 0xFFFFFFFFu && slash != 0u) {
+        for (i = 0u; i < slash; ++i) parent_path[i] = path[i];
+        parent_path[slash] = '\0';
+        if (!resolve_directory32(parent_path, parent)) return 0;
+    }
+    return 1;
+}
+
 int fat32_write_root_file(const char *name, const fat32_u8 *data,
                           fat32_u32 size)
 {
     u8 short_name[11];
+    char leaf[13];
+    u32 parent = root_cluster;
     u32 cluster_bytes, required, found = 0u, cl, steps = 0u;
     u32 slot_lba = 0u, slot_offset = 0u, root = root_cluster;
     u32 long_name_length = 0u;
@@ -379,11 +410,14 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
     u32 deleted_lba = 0u, deleted_offset = 0u;
     u32 i;
 
-    if (!mounted || !name || (size && !data)) return 0;
-    if (!make_short_name32(name, short_name)) {
+    if (!mounted || !name || (size && !data) ||
+        !split_file_path32(name, leaf, &parent)) return 0;
+    root = parent;
+    if (!make_short_name32(leaf, short_name)) {
         fat32_file_t existing;
-        if (!make_lfn_alias32(name, short_name, &long_name_length) ||
-            fat32_find_root(name, &existing)) return 0;
+        if (parent != root_cluster ||
+            !make_lfn_alias32(leaf, short_name, &long_name_length) ||
+            fat32_find_root(leaf, &existing)) return 0;
         long_name_write = 1;
     }
     cluster_bytes = sectors_per_cluster * SECTOR_SIZE;
@@ -457,6 +491,9 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         slot_offset = deleted_offset;
         slot_found = 1;
     }
+    if (!slot_found && !long_name_write &&
+        directory_slot32(parent, &slot_lba, &slot_offset))
+        slot_found = 1;
     if (!slot_found) return 0;
 
     /* Collect all free clusters before writing anything to the FAT. */
@@ -512,7 +549,7 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
         for (j = 0u; j < 13u; ++j) {
             u16 codepoint;
             u32 offset;
-            if (j < long_name_length) codepoint = (u8)name[j];
+            if (j < long_name_length) codepoint = (u8)leaf[j];
             else if (j == long_name_length) codepoint = 0u;
             else codepoint = 0xFFFFu;
             if (j < 5u) offset = 1u + j * 2u;
@@ -860,6 +897,55 @@ static int resolve_directory32(const char *path, u32 *result)
     }
     *result = current;
     return 1;
+}
+
+int fat32_find_path(const char *path, fat32_file_t *file)
+{
+    char leaf[13];
+    u8 wanted[11];
+    u32 directory, cl, steps = 0u;
+    if (!mounted || !file || !split_file_path32(path, leaf, &directory) ||
+        !make_short_name32(leaf, wanted)) return 0;
+    cl = directory;
+    while (cl >= 2u && cl < cluster_count + 2u && steps++ < cluster_count) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster; ++s) {
+            u32 e;
+            if (!read_rel(cluster_lba(cl) + s, sector)) return -1;
+            for (e = 0u; e < 16u; ++e) {
+                const u8 *entry = &sector[e * ENTRY_SIZE];
+                u32 j;
+                int match = 1;
+                if (entry[0] == 0u) return 0;
+                if (entry[0] == 0xE5u || entry[11] == ATTR_LFN ||
+                    (entry[11] & ATTR_VOLUME)) continue;
+                for (j = 0u; j < 11u; ++j) {
+                    if (entry[j] != wanted[j]) { match = 0; break; }
+                }
+                if (match) {
+                    u32 n = 0u;
+                    if (entry[11] & ATTR_DIR) return 0;
+                    format_name(entry, leaf);
+                    while (leaf[n] && n < sizeof(file->name) - 1u) {
+                        file->name[n] = leaf[n];
+                        ++n;
+                    }
+                    file->name[n] = '\0';
+                    file->first_cluster = ((u32)rd16(&entry[20]) << 16) |
+                                          rd16(&entry[26]);
+                    file->size = rd32(&entry[28]);
+                    return 1;
+                }
+            }
+        }
+        {
+            u32 next;
+            if (!next_cluster(cl, &next)) return -1;
+            if (next >= FAT_EOC) return 0;
+            cl = next;
+        }
+    }
+    return -1;
 }
 
 static int allocate_cluster32(u32 *allocated)
