@@ -16,6 +16,8 @@ int fat32_create_root_directory(const char *name);
 int fat32_list_directory(const char *name, char *output, fat32_u32 capacity);
 int fat32_create_directory(const char *path);
 int fat32_list_path(const char *path, char *output, fat32_u32 capacity);
+int fat32_remove_directory(const char *path);
+int fat32_rename_path(const char *old_path, const char *new_path);
 int fat32_write_root_file(const char *name, const fat32_u8 *data,
                           fat32_u32 size);
 int fat32_read_file(const fat32_file_t *file, fat32_u8 *buffer,
