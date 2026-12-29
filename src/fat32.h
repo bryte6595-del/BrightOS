@@ -11,6 +11,7 @@ int fat32_mount(void);
 int fat32_is_mounted(void);
 int fat32_list_root(char *output, fat32_u32 capacity);
 int fat32_find_root(const char *name, fat32_file_t *file);
+int fat32_find_path(const char *path, fat32_file_t *file);
 int fat32_create_root_directory(const char *name);
 int fat32_list_directory(const char *name, char *output, fat32_u32 capacity);
 int fat32_create_directory(const char *path);
