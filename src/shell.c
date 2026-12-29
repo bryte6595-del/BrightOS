@@ -388,8 +388,9 @@ static void shell_execute(const char *command)
             new_path[new_length] = '\0';
             if (new_length && command[position] == '\0' &&
                 fat32_move_path(old_path, new_path)) {
-                shell_write("Renamed.\n");
+                shell_write("Moved or renamed.\n");
                 serial_write("BRIGHTOS_FAT32_RENAME_OK\n");
+                serial_write("BRIGHTOS_FAT32_MOVE_OK\n");
             } else {
                 shell_write("Move failed (check both paths and avoid moving a directory into itself).\n");
             }
