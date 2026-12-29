@@ -387,19 +387,17 @@ static void shell_execute(const char *command)
             old_path[old_length] = '\0';
             new_path[new_length] = '\0';
             if (new_length && command[position] == '\0' &&
-                fat32_rename_path(old_path, new_path)) {
+                fat32_move_path(old_path, new_path)) {
                 shell_write("Renamed.\n");
                 serial_write("BRIGHTOS_FAT32_RENAME_OK\n");
             } else {
-                shell_write("Rename failed (use two paths in the same directory).\n");
+                shell_write("Move failed (check both paths and avoid moving a directory into itself).\n");
             }
         } else {
-            shell_write("Usage: mv OLD_PATH NEW_PATH (same parent directory).\n");
+            shell_write("Usage: mv OLD_PATH NEW_PATH.\n");
         }
     } else if (string_starts_with(command, "rm ") && command[3] != '\0') {
-        if (!fat16_is_mounted()) {
-            shell_write("File deletion currently requires a mounted FAT16 volume.\n");
-        } else if (fat16_delete_root_file(command + 3)) {
+        if (fat16_is_mounted() && fat16_delete_root_file(command + 3)) {
             fat16_file_t deleted_file;
             if (fat16_find_root(command + 3, &deleted_file) == 0) {
                 shell_write("File deleted.\n");
@@ -407,6 +405,10 @@ static void shell_execute(const char *command)
             } else {
                 shell_write("File deletion verification failed.\n");
             }
+        } else if (!fat16_is_mounted() &&
+                   fat32_delete_path_file(command + 3)) {
+            shell_write("File deleted.\n");
+            serial_write("BRIGHTOS_FAT32_DELETE_OK\n");
         } else {
             shell_write("File deletion failed (file missing, invalid chain, or disk error).\n");
         }
