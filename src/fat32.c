@@ -557,3 +557,218 @@ int fat32_write_root_file(const char *name, const fat32_u8 *data,
     (void)old_size;
     return 1;
 }
+
+
+/*
+ * First directory-support increment: create and list a short-name directory
+ * directly under the FAT32 root. Nested path traversal and directory growth
+ * are deliberately not claimed by this implementation.
+ */
+static int find_root_directory32(const char *name, u32 *directory_cluster)
+{
+    u8 short_name[11];
+    u32 cl = root_cluster, steps = 0u;
+
+    if (!name || !directory_cluster || !make_short_name32(name, short_name))
+        return 0;
+
+    while (cl >= 2u && cl < cluster_count + 2u && steps++ < cluster_count) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster; ++s) {
+            u32 e;
+            if (!read_rel(cluster_lba(cl) + s, sector)) return -1;
+            for (e = 0u; e < 16u; ++e) {
+                const u8 *entry = &sector[e * ENTRY_SIZE];
+                u32 i;
+                int matches = 1;
+                if (entry[0] == 0u) return 0;
+                if (entry[0] == 0xE5u || entry[11] == ATTR_LFN ||
+                    (entry[11] & ATTR_VOLUME)) continue;
+                for (i = 0u; i < 11u; ++i) {
+                    if (entry[i] != short_name[i]) {
+                        matches = 0;
+                        break;
+                    }
+                }
+                if (matches) {
+                    if (!(entry[11] & ATTR_DIR)) return 0;
+                    *directory_cluster =
+                        ((u32)rd16(&entry[20]) << 16) | rd16(&entry[26]);
+                    if (*directory_cluster < 2u ||
+                        *directory_cluster >= cluster_count + 2u) return -1;
+                    return 1;
+                }
+            }
+        }
+        {
+            u32 next;
+            if (!next_cluster(cl, &next)) return -1;
+            if (next >= FAT_EOC) return 0;
+            cl = next;
+        }
+    }
+    return -1;
+}
+
+int fat32_list_directory(const char *name, char *out, fat32_u32 cap)
+{
+    u32 cl, steps = 0u, length = 0u;
+    int count = 0;
+    int found;
+
+    if (!mounted || !name || !out || !cap) return -1;
+    out[0] = '\0';
+    found = find_root_directory32(name, &cl);
+    if (found <= 0) return found;
+
+    while (cl >= 2u && cl < cluster_count + 2u && steps++ < cluster_count) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster; ++s) {
+            u32 e;
+            if (!read_rel(cluster_lba(cl) + s, sector)) return -1;
+            for (e = 0u; e < 16u; ++e) {
+                const u8 *entry = &sector[e * ENTRY_SIZE];
+                char display[13];
+                u32 i;
+                if (entry[0] == 0u) return count;
+                if (entry[0] == 0xE5u || entry[11] == ATTR_LFN ||
+                    (entry[11] & ATTR_VOLUME) || entry[0] == '.') continue;
+                format_name(entry, display);
+                for (i = 0u; display[i]; ++i) {
+                    if (length + 1u >= cap) return -1;
+                    out[length++] = display[i];
+                }
+                if ((entry[11] & ATTR_DIR) != 0u) {
+                    if (length + 1u >= cap) return -1;
+                    out[length++] = '/';
+                }
+                if (length + 1u >= cap) return -1;
+                out[length++] = '\n';
+                out[length] = '\0';
+                ++count;
+            }
+        }
+        {
+            u32 next;
+            if (!next_cluster(cl, &next)) return -1;
+            if (next >= FAT_EOC) return count;
+            cl = next;
+        }
+    }
+    return -1;
+}
+
+int fat32_create_root_directory(const char *name)
+{
+    u8 short_name[11];
+    u32 cl, steps = 0u, slot_lba = 0u, slot_offset = 0u;
+    u32 new_cluster = 0u, i;
+    int slot_found = 0;
+
+    if (!mounted || !name || !make_short_name32(name, short_name)) return 0;
+
+    /* Find a free root slot and reject any existing entry with this name. */
+    cl = root_cluster;
+    while (cl >= 2u && cl < cluster_count + 2u &&
+           steps++ < cluster_count && !slot_found) {
+        u32 s;
+        for (s = 0u; s < sectors_per_cluster && !slot_found; ++s) {
+            u32 e, lba = cluster_lba(cl) + s;
+            if (!read_rel(lba, sector)) return 0;
+            for (e = 0u; e < 16u; ++e) {
+                const u8 *entry = &sector[e * ENTRY_SIZE];
+                u32 j;
+                int matches = 1;
+                if (entry[0] == 0u || entry[0] == 0xE5u) {
+                    slot_lba = volume_start + lba;
+                    slot_offset = e * ENTRY_SIZE;
+                    slot_found = 1;
+                    break;
+                }
+                if (entry[11] == ATTR_LFN || (entry[11] & ATTR_VOLUME))
+                    continue;
+                for (j = 0u; j < 11u; ++j) {
+                    if (entry[j] != short_name[j]) {
+                        matches = 0;
+                        break;
+                    }
+                }
+                if (matches) return 0;
+            }
+        }
+        if (!slot_found) {
+            u32 next;
+            if (!next_cluster(cl, &next)) return 0;
+            if (next >= FAT_EOC) break;
+            cl = next;
+        }
+    }
+    if (!slot_found) return 0;
+
+    /* Reserve one free cluster for the directory. */
+    for (i = 2u; i < cluster_count + 2u; ++i) {
+        u32 value;
+        if (!read_fat_entry32(i, &value)) return 0;
+        if (value == 0u) {
+            new_cluster = i;
+            break;
+        }
+    }
+    if (!new_cluster) return 0;
+
+    /* Initialize a clean directory cluster, including mandatory dot entries. */
+    for (i = 0u; i < sectors_per_cluster; ++i) {
+        u32 j, lba = cluster_lba(new_cluster) + i;
+        for (j = 0u; j < SECTOR_SIZE; ++j) sector[j] = 0u;
+        if (i == 0u) {
+            u32 parent = root_cluster;
+            for (j = 0u; j < 11u; ++j) {
+                sector[j] = (u8)' ';
+                sector[ENTRY_SIZE + j] = (u8)' ';
+            }
+            sector[0] = (u8)'.';
+            sector[11] = ATTR_DIR;
+            sector[20] = (u8)(new_cluster >> 16);
+            sector[21] = (u8)(new_cluster >> 24);
+            sector[26] = (u8)new_cluster;
+            sector[27] = (u8)(new_cluster >> 8);
+            sector[ENTRY_SIZE] = (u8)'.';
+            sector[ENTRY_SIZE + 1u] = (u8)'.';
+            sector[ENTRY_SIZE + 11u] = ATTR_DIR;
+            sector[ENTRY_SIZE + 20u] = (u8)(parent >> 16);
+            sector[ENTRY_SIZE + 21u] = (u8)(parent >> 24);
+            sector[ENTRY_SIZE + 26u] = (u8)parent;
+            sector[ENTRY_SIZE + 27u] = (u8)(parent >> 8);
+        }
+        if (!blockdev_write_sector(volume_start + lba, sector)) {
+            (void)write_fat_entry32(new_cluster, 0u);
+            return 0;
+        }
+    }
+
+    if (!write_fat_entry32(new_cluster, FAT_EOC)) {
+        (void)write_fat_entry32(new_cluster, 0u);
+        return 0;
+    }
+
+    if (!blockdev_read_sector(slot_lba, sector)) {
+        (void)write_fat_entry32(new_cluster, 0u);
+        return 0;
+    }
+    if (sector[slot_offset] != 0u && sector[slot_offset] != 0xE5u) {
+        (void)write_fat_entry32(new_cluster, 0u);
+        return 0;
+    }
+    for (i = 0u; i < ENTRY_SIZE; ++i) sector[slot_offset + i] = 0u;
+    for (i = 0u; i < 11u; ++i) sector[slot_offset + i] = short_name[i];
+    sector[slot_offset + 11u] = ATTR_DIR;
+    sector[slot_offset + 20u] = (u8)(new_cluster >> 16);
+    sector[slot_offset + 21u] = (u8)(new_cluster >> 24);
+    sector[slot_offset + 26u] = (u8)new_cluster;
+    sector[slot_offset + 27u] = (u8)(new_cluster >> 8);
+    if (!blockdev_write_sector(slot_lba, sector)) {
+        (void)write_fat_entry32(new_cluster, 0u);
+        return 0;
+    }
+    return 1;
+}

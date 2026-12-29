@@ -28,6 +28,10 @@ set +e
     sleep 6
     for key in l s ret; do printf 'sendkey %s\n' "$key"; sleep 0.2; done
     sleep 1
+    for key in m k d i r spc t e s t d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
+    for key in l s spc t e s t d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
+    sleep 1
     for key in c a t spc l o n g spc f i l e n a m e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
     for key in w r i t e spc n e w f i l e spc h e l l o w o r l d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
@@ -53,7 +57,7 @@ set +e
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "long filename" "$LOG_PATH" || {

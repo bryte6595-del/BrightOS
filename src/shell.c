@@ -345,13 +345,17 @@ static void shell_execute(const char *command)
             serial_write("BRIGHTOS_SHELL_LS_OK\n");
         }
     } else if (string_starts_with(command, "ls ") && command[3] != '\0') {
-        int count = fat16_list_directory(command + 3, directory_buffer,
+        int count = fat16_is_mounted() ?
+                    fat16_list_directory(command + 3, directory_buffer,
+                                         sizeof(directory_buffer)) :
+                    fat32_list_directory(command + 3, directory_buffer,
                                          sizeof(directory_buffer));
         if (count < 0) {
             shell_write("Directory not found or read error.\n");
         } else {
             shell_write(directory_buffer);
             serial_write("BRIGHTOS_SHELL_LS_DIR_OK\n");
+            if (fat32_is_mounted()) serial_write("BRIGHTOS_FAT32_DIR_LIST_OK\n");
         }
     } else if (string_starts_with(command, "rm ") && command[3] != '\0') {
         if (!fat16_is_mounted()) {
@@ -368,9 +372,12 @@ static void shell_execute(const char *command)
             shell_write("File deletion failed (file missing, invalid chain, or disk error).\n");
         }
     } else if (string_starts_with(command, "mkdir ") && command[6] != '\0') {
-        if (fat16_create_root_directory(command + 6)) {
+        if ((fat16_is_mounted() && fat16_create_root_directory(command + 6)) ||
+            (!fat16_is_mounted() && fat32_create_root_directory(command + 6))) {
             shell_write("Directory created.\n");
-            serial_write("BRIGHTOS_FAT16_MKDIR_OK\n");
+            serial_write(fat16_is_mounted() ?
+                         "BRIGHTOS_FAT16_MKDIR_OK\n" :
+                         "BRIGHTOS_FAT32_MKDIR_OK\n");
         } else {
             shell_write("Directory creation failed (invalid name, duplicate, or no space).\n");
         }
