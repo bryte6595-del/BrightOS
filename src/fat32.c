@@ -888,6 +888,7 @@ static int allocate_cluster32(u32 *allocated)
 static int directory_slot32(u32 directory, u32 *slot_lba, u32 *slot_offset)
 {
     u32 cl = directory, steps = 0u, last = directory;
+    int reached_end = 0;
     while (cl >= 2u && cl < cluster_count + 2u && steps++ < cluster_count) {
         u32 s;
         last = cl;
@@ -906,10 +907,11 @@ static int directory_slot32(u32 directory, u32 *slot_lba, u32 *slot_offset)
         {
             u32 next;
             if (!next_cluster(cl, &next)) return 0;
-            if (next >= FAT_EOC) break;
+            if (next >= FAT_EOC) { reached_end = 1; break; }
             cl = next;
         }
     }
+    if (!reached_end) return 0;
     {
         u32 added;
         if (!allocate_cluster32(&added)) return 0;
