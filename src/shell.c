@@ -441,20 +441,20 @@ static void shell_execute(const char *command)
         shell_write("FAT32 multi-cluster create, replace and readback passed.\n");
         serial_write("BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK\n");
     } else if (string_starts_with(command, "write ") && command[6] != '\0') {
-        char filename[13];
+        char filename[64];
         const char *data;
         u32 name_length = 0u;
         u32 data_length = 0u;
 
         while (command[6u + name_length] != '\0' &&
-               command[6u + name_length] != ' ' && name_length < 12u) {
+               command[6u + name_length] != ' ' && name_length < sizeof(filename) - 1u) {
             filename[name_length] = command[6u + name_length];
             ++name_length;
         }
 
         if (name_length == 0u ||
             command[6u + name_length] != ' ') {
-            shell_write("Usage: write NAME TEXT (8.3 or up-to-12-character VFAT name).\n");
+            shell_write("Usage: write PATH TEXT (FAT32 paths use 8.3 file names).\n");
             return;
         }
 
@@ -472,11 +472,19 @@ static void shell_execute(const char *command)
             shell_write("File created.\n");
             if (fat16_is_mounted()) {
                 serial_write("BRIGHTOS_FAT16_WRITE_OK\n");
-            } else if (name_length > 8u) {
-                serial_write("BRIGHTOS_FAT32_LFN_WRITE_OK\n");
-                serial_write("BRIGHTOS_FAT32_WRITE_OK\n");
             } else {
+                u32 path_index, base_start = 0u;
+                for (path_index = 0u; filename[path_index]; ++path_index)
+                    if (filename[path_index] == '/') base_start = path_index + 1u;
+                if (name_length - base_start > 8u)
+                    serial_write("BRIGHTOS_FAT32_LFN_WRITE_OK\n");
                 serial_write("BRIGHTOS_FAT32_WRITE_OK\n");
+                for (path_index = 0u; filename[path_index]; ++path_index) {
+                    if (filename[path_index] == '/') {
+                        serial_write("BRIGHTOS_FAT32_NESTED_WRITE_OK\n");
+                        break;
+                    }
+                }
             }
         }
     } else if (string_starts_with(command, "cat ") && command[4] != '\0') {
@@ -485,7 +493,7 @@ static void shell_execute(const char *command)
         int find_result = fat16_is_mounted() ? fat16_find_root(command + 4, &file) : 0;
         fat32_file_t fat32_file;
         int use_fat32 = 0;
-        if (!fat16_is_mounted()) { find_result = fat32_find_root(command + 4, &fat32_file); use_fat32 = find_result > 0; }
+        if (!fat16_is_mounted()) { find_result = fat32_find_path(command + 4, &fat32_file); use_fat32 = find_result > 0; }
 
         if (find_result == 0) {
             shell_write("File not found.\n");
@@ -500,6 +508,15 @@ static void shell_execute(const char *command)
                 shell_write("\n");
             }
             serial_write("BRIGHTOS_SHELL_CAT_OK\n");
+            if (use_fat32) {
+                u32 path_index;
+                for (path_index = 0u; command[4u + path_index]; ++path_index) {
+                    if (command[4u + path_index] == '/') {
+                        serial_write("BRIGHTOS_FAT32_NESTED_READ_OK\n");
+                        break;
+                    }
+                }
+            }
         }
     } else if (string_starts_with(command, "run ") && command[4] != '\0') {
         if (brx_run_file(command + 4)) {
