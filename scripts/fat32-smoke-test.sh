@@ -42,6 +42,18 @@ set +e
     sleep 1
     for key in l s spc t e s t d i r slash s u b d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
     sleep 1
+    for key in m k d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash e m p t y ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in m v spc t e s t d i r slash s u b d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in c a t spc t e s t d i r slash r e n a m e d slash i n n e r dot t x t ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in r m d i r spc t e s t d i r slash r e n a m e d ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
+    for key in l s spc t e s t d i r ret; do printf 'sendkey %s\n' "$key"; sleep 0.12; done
+    sleep 1
     for key in c a t spc l o n g spc f i l e n a m e ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 1
     for key in w r i t e spc n e w f i l e spc h e l l o w o r l d ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
@@ -60,14 +72,14 @@ set +e
     for key in c a t spc h e l l o ret; do printf 'sendkey %s\n' "$key"; sleep 0.15; done
     sleep 2
     printf 'quit\n'
-} | timeout 90s qemu-system-i386 -machine pc -m 128M -display none \
+} | timeout 130s qemu-system-i386 -machine pc -m 128M -display none \
     -drive "file=$DISK_PATH,format=raw,if=ide,index=0" \
     -serial "file:$LOG_PATH" -monitor stdio -no-reboot -no-shutdown \
     -kernel "$KERNEL_PATH" >"$MONITOR_LOG" 2>&1
 status=$?
 set -e
 cat "$LOG_PATH"
-for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK BRIGHTOS_FAT32_NESTED_WRITE_OK BRIGHTOS_FAT32_NESTED_READ_OK; do
+for marker in BRIGHTOS_FAT32_OK BRIGHTOS_SHELL_LS_OK BRIGHTOS_FAT32_WRITE_OK BRIGHTOS_FAT32_LFN_WRITE_OK BRIGHTOS_FAT32_MULTICLUSTER_REPLACE_OK BRIGHTOS_SHELL_CAT_OK BRIGHTOS_FAT32_MKDIR_OK BRIGHTOS_FAT32_DIR_LIST_OK BRIGHTOS_FAT32_NESTED_MKDIR_OK BRIGHTOS_FAT32_NESTED_LIST_OK BRIGHTOS_FAT32_NESTED_WRITE_OK BRIGHTOS_FAT32_NESTED_READ_OK BRIGHTOS_FAT32_RMDIR_OK BRIGHTOS_FAT32_RENAME_OK; do
     grep -q "$marker" "$LOG_PATH" || { echo "ERROR: missing FAT32 test marker $marker" >&2; exit 1; }
 done
 grep -q "long filename" "$LOG_PATH" || {
@@ -88,6 +100,12 @@ tr -d '\r' < "$LOG_PATH" | grep -qx "nestedhello" || {
 tr -d '\r' < "$LOG_PATH" | grep -qx "INNER.TXT" || {
     echo "ERROR: nested FAT32 directory listing did not show the new file." >&2; exit 1;
 }
+tr -d '\r' < "$LOG_PATH" | grep -qx "RENAMED/" || {
+    echo "ERROR: renamed FAT32 directory was not visible in its parent." >&2; exit 1;
+}
+tr -d '\r' < "$LOG_PATH" | grep -qx "Directory removal failed (directory must be empty and accessible)." || {
+    echo "ERROR: non-empty FAT32 directory removal was not rejected." >&2; exit 1;
+}
 tr -d '\r' < "$LOG_PATH" | grep -qx "helloworld" || {
     echo "ERROR: FAT32 shell write/read did not preserve file contents." >&2; exit 1;
 }
@@ -97,4 +115,4 @@ grep -q "BrightOS FAT32 read test passed." "$LOG_PATH" || {
 if [[ "$status" -ne 0 && "$status" -ne 124 ]]; then
     echo "ERROR: FAT32 QEMU test exited with status $status" >&2; exit 1
 fi
-echo "QEMU FAT32 mount, root and nested directory creation/listing, nested file write/read, long-filename root write, and multi-cluster replacement test passed."
+echo "QEMU FAT32 mount, root and nested directory creation/listing, nested file write/read, empty-directory removal, same-parent directory rename, and non-empty removal protection passed."

@@ -366,6 +366,36 @@ static void shell_execute(const char *command)
                 }
             }
         }
+    } else if (string_starts_with(command, "rmdir ") && command[6] != '\0') {
+        if (!fat16_is_mounted() && fat32_remove_directory(command + 6)) {
+            shell_write("Directory removed.\n");
+            serial_write("BRIGHTOS_FAT32_RMDIR_OK\n");
+        } else {
+            shell_write("Directory removal failed (directory must be empty and accessible).\n");
+        }
+    } else if (string_starts_with(command, "mv ") && command[3] != '\0') {
+        char old_path[64], new_path[64];
+        u32 old_length = 0u, new_length = 0u, position = 3u;
+        while (command[position] && command[position] != ' ' &&
+               old_length < sizeof(old_path) - 1u)
+            old_path[old_length++] = command[position++];
+        if (!fat16_is_mounted() && old_length && command[position] == ' ') {
+            ++position;
+            while (command[position] && command[position] != ' ' &&
+                   new_length < sizeof(new_path) - 1u)
+                new_path[new_length++] = command[position++];
+            old_path[old_length] = '\0';
+            new_path[new_length] = '\0';
+            if (new_length && command[position] == '\0' &&
+                fat32_rename_path(old_path, new_path)) {
+                shell_write("Renamed.\n");
+                serial_write("BRIGHTOS_FAT32_RENAME_OK\n");
+            } else {
+                shell_write("Rename failed (use two paths in the same directory).\n");
+            }
+        } else {
+            shell_write("Usage: mv OLD_PATH NEW_PATH (same parent directory).\n");
+        }
     } else if (string_starts_with(command, "rm ") && command[3] != '\0') {
         if (!fat16_is_mounted()) {
             shell_write("File deletion currently requires a mounted FAT16 volume.\n");
