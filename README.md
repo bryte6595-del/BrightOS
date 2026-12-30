@@ -58,7 +58,7 @@ Desktop keyboard shortcuts:
 - FAT16 support for superfloppy volumes and primary MBR FAT16 partitions, including root-file listing, reading, creation/replacement, deletion, and basic directory operations.
 - FAT32 support for superfloppy and primary MBR volumes, including VFAT long-filename root listing/lookup and root-file creation/replacement; nested 8.3 directory creation/listing with directory-chain growth; nested 8.3 file create/read/delete; same-parent rename and cross-parent file/directory moves; and empty-directory removal with non-empty/cycle protection. Writes are bounded to 128 clusters per file. QEMU tests cover nested operations and multi-cluster create/replace/readback. Nested VFAT long-name creation, GPT partition discovery and FSInfo/free-space updates remain unimplemented; non-ASCII UTF-16 names display as `?`.
 - A text shell with commands including `help`, `about`, `mem`, `heap`, `paging`, `tasks`, `disk`, `pci`, `usb`, `ls`, `cat`, `write`, `mkdir`, `rmdir`, `mv`, `rm`, `run`, `exec`, `uptime`, `clear`, and `fat32test` (QEMU-only destructive FAT32 regression) and `dns HOST`.
-- Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, and BRTHEME metadata validation.
+- Host-side BRPKG and BRLIB container tools, BRPKG extraction with path and symlink checks, BRTHEME metadata validation, and a release-manifest tool that records and verifies SHA-256 hashes for files staged into the ISO.
 
 ## FAT32 directory commands
 
@@ -85,7 +85,7 @@ Path components currently use 8.3 names. `mv` can rename or move a file/director
 - `make iso`: create `build/brightos.iso`.
 - `make clean`: remove generated build files.
 
-The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging strips debug sections from the staged kernel copy, preserving the original build artifact while reducing release-image size. The staged kernel is checked again for a valid Multiboot v1 header before GRUB packages it.
+The ISO now includes `release.json`, a SHA-256 inventory of its staged files. The build verifies this inventory before packaging. It detects accidental corruption but is not digitally signed and does not authenticate the publisher. The kernel does not yet download or install updates. See [the update-system design](docs/UPDATE_SYSTEM.md) for the planned safe update and rollback process.\n\nThe debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging strips debug sections from the staged kernel copy, preserving the original build artifact while reducing release-image size. The staged kernel is checked again for a valid Multiboot v1 header before GRUB packages it.
 
 ## Known limitations and release gates
 
