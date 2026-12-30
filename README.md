@@ -85,7 +85,9 @@ Path components currently use 8.3 names. `mv` can rename or move a file/director
 - `make iso`: create `build/brightos.iso`.
 - `make clean`: remove generated build files.
 
-The ISO now includes `release.json`, a SHA-256 inventory of its staged files. The build verifies this inventory before packaging. It detects accidental corruption but is not digitally signed and does not authenticate the publisher. The kernel does not yet download or install updates. See [the update-system design](docs/UPDATE_SYSTEM.md) for the planned safe update and rollback process.\n\nThe debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging strips debug sections from the staged kernel copy, preserving the original build artifact while reducing release-image size. The staged kernel is checked again for a valid Multiboot v1 header before GRUB packages it.
+The ISO now includes `release.json`, a SHA-256 inventory of its staged files. The build verifies this inventory before packaging. The host-side release tool can also create and verify detached Ed25519 signatures for the exact manifest bytes (`sign` and `verify-signature` commands). This is not yet automatic in CI, and the kernel does not yet verify signatures or download/install updates. See [the update-system design](docs/UPDATE_SYSTEM.md) for the planned safe update and rollback process.
+
+The debug-capable kernel ELF remains in `build/brightos.elf`. ISO packaging strips debug sections from the staged kernel copy, preserving the original build artifact while reducing release-image size. The staged kernel is checked again for a valid Multiboot v1 header before GRUB packages it.
 
 ## Known limitations and release gates
 
