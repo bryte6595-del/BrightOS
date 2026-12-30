@@ -453,6 +453,9 @@ static void icmp_process(const u8 *frame, u32 length)
     }
 }
 
+static int dns_encode_name(const char *hostname, u8 *output,
+                            u32 capacity, u32 *encoded_length);
+
 int net_self_test(void)
 {
     u8 arp[42] = {0};
