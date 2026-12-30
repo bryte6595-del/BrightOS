@@ -181,6 +181,8 @@ $(ISO): verify $(BUILD)/brightos-files.elf grub/grub.cfg
 	$(OBJCOPY) --strip-debug $(ISO_ROOT)/boot/brightos.elf
 	@$(GRUB_FILE) --is-x86-multiboot $(ISO_ROOT)/boot/brightos.elf || { echo "ERROR: staged release kernel lost its Multiboot header." >&2; exit 1; }
 	cp grub/grub.cfg $(ISO_ROOT)/boot/grub/grub.cfg
+	python3 tools/brrelease.py create $(ISO_ROOT) $(ISO_ROOT)/release.json --version 0.1.0 --architecture i386
+	python3 tools/brrelease.py verify $(ISO_ROOT) $(ISO_ROOT)/release.json
 	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_ROOT)
 	@test -s $(ISO) || { echo "ERROR: ISO was not created or is empty." >&2; exit 1; }
 	@echo "Created $(ISO)"
@@ -190,6 +192,7 @@ iso: tools iso-tools $(ISO)
 check: kernel verify smoke-tools
 	@python3 tools/brpkg.py selftest
 	@python3 tools/brmeta.py selftest
+	@python3 tools/brrelease.py selftest
 	@bash scripts/kernel-smoke-test.sh $(KERNEL)
 	@bash scripts/fat32-smoke-test.sh $(KERNEL)
 
