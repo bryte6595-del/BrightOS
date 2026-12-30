@@ -98,8 +98,13 @@ def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
         if relative in seen:
             raise ValueError(f"duplicate release path: {relative}")
         seen.add(relative)
-        target = root.joinpath(*safe_relative(relative).parts)
-        if target.is_symlink() or not target.is_file():
+        parts = safe_relative(relative).parts
+        target = root
+        for component in parts:
+            target = target / component
+            if target.is_symlink():
+                raise ValueError(f"release path contains a symbolic link: {relative}")
+        if not target.is_file() or not target.resolve().is_relative_to(root):
             raise ValueError(f"release file is missing or unsafe: {relative}")
         size = entry.get("size")
         digest = entry.get("sha256")
