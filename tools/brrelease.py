@@ -94,7 +94,9 @@ def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
         raise ValueError("release manifest must be a JSON object")
     if set(document) != {"format", "format_version", "version", "architecture", "files"}:
         raise ValueError("release manifest has missing or unknown top-level fields")
-    if document.get("format") != "BRIGHTOS-RELEASE" or document.get("format_version") != 1:
+    if (document.get("format") != "BRIGHTOS-RELEASE" or
+            type(document.get("format_version")) is not int or
+            document.get("format_version") != 1):
         raise ValueError("unsupported release manifest format")
     version = document.get("version")
     architecture = document.get("architecture")
@@ -217,6 +219,9 @@ def self_test() -> None:
         manifest_path.write_bytes(original_manifest)
 
         original_manifest = manifest_path.read_bytes()
+        private_key.unlink()
+        public_key.unlink()
+        signature_path.unlink()
         incomplete = dict(document)
         incomplete["files"] = document["files"][:1]
         manifest_path.write_text(json.dumps(incomplete), encoding="utf-8")
@@ -226,6 +231,17 @@ def self_test() -> None:
             pass
         else:
             raise AssertionError("release with an unlisted payload file was accepted")
+        manifest_path.write_bytes(original_manifest)
+
+        invalid_version_type = dict(document)
+        invalid_version_type["format_version"] = True
+        manifest_path.write_text(json.dumps(invalid_version_type), encoding="utf-8")
+        try:
+            verify_manifest(root, manifest_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("boolean manifest format version was accepted")
         manifest_path.write_bytes(original_manifest)
 
         manifest_path.write_text(
