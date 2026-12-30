@@ -4,15 +4,14 @@ This roadmap tracks the work required to turn the current kernel prototype into 
 
 ## Current baseline
 
-- 32-bit x86 Multiboot v1 kernel.
-- GRUB Multiboot boot configuration and a bootable USB ISO; the Legacy BIOS path has passed QEMU boot validation, while physical hardware and UEFI checks remain pending.
-- Physical frame allocator, paging, kernel heap, GDT/TSS, IDT, exceptions, PIC/PIT, keyboard input.
-- Timer-preemptive fixed-table task scheduler, separate address spaces, Ring 3 tasks, a small syscall ABI, and a bounded static ELF32 process loader with exit cleanup.
-- Primary-master ATA PIO and limited FAT16 root-directory operations.
-- Multiboot linear-framebuffer text console with VGA fallback; pixel drawing primitives and desktop graphics are not yet implemented.
-- Kernel-hosted BRX interpreter and host-side BRPKG/BRLIB/BRTHEME tools.
-- Read-only PCI configuration-space enumeration, with no device drivers bound yet.
-- QEMU direct-kernel regression suite for boot, memory, task isolation, storage, shell, BRX, and disk-loaded ELF process tests. A separate release workflow builds the ISO and validates its Legacy BIOS boot path in QEMU; it does not replace physical hardware testing.
+- 32-bit x86 Multiboot v1 kernel with GRUB Legacy BIOS boot and a bootable ISO.
+- Physical frame allocator, paging, kernel heap, GDT/TSS, IDT, exceptions, PIC/PIT, and keyboard input.
+- Timer-preemptive fixed-table task scheduler, separate address spaces, Ring 3 tasks, a small syscall ABI, and bounded static ELF32 process loading.
+- ATA PIO with writes, AHCI read-only access, FAT16, and FAT32 with nested 8.3 file/directory operations.
+- Framebuffer graphics, a basic desktop, PS/2 mouse/keyboard input, and a limited FAT16 file viewer/editor.
+- Polling RTL8139/e1000 Ethernet drivers, DHCP, ARP, ICMP echo replies, and DNS A-record lookup over UDP; no general TCP/UDP sockets or browser.
+- Ring 3 static ELF32 process loading, a small syscall ABI, BRX interpreter, and host-side BRPKG/BRLIB/BRTHEME tools.
+- QEMU regression coverage for boot, memory, task isolation, storage, shell, networking primitives, desktop/file viewer, and ISO packaging. See README for exact current limits.
 
 ## Work stages
 
