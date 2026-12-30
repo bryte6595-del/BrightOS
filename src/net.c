@@ -740,13 +740,13 @@ static int dns_encode_name(const char *hostname, u8 *output,
     u32 total_name_length = 0u;
     if (hostname == (const char *)0 || output == (u8 *)0 ||
         encoded_length == (u32 *)0 || capacity < 2u) return 0;
-    if (hostname[0] == '\\0') return 0;
+    if (hostname[0] == '\0') return 0;
 
-    while (hostname[input] != '\\0') {
+    while (hostname[input] != '\0') {
         u32 label_start = input;
         u32 label_length;
         u32 i;
-        while (hostname[input] != '\\0' && hostname[input] != '.') {
+        while (hostname[input] != '\0' && hostname[input] != '.') {
             unsigned char ch = (unsigned char)hostname[input];
             if (!((ch >= 'A' && ch <= 'Z') ||
                   (ch >= 'a' && ch <= 'z') ||
@@ -767,7 +767,7 @@ static int dns_encode_name(const char *hostname, u8 *output,
         total_name_length += label_length + 1u;
         if (hostname[input] == '.') {
             ++input;
-            if (hostname[input] == '\\0') break;
+            if (hostname[input] == '\0') break;
             if (hostname[input] == '.') return 0;
         }
     }
@@ -899,6 +899,7 @@ int net_dns_resolve(const char *hostname, unsigned char result[4])
     u32 i;
     u32 start_ticks;
     u32 ip_total;
+    u32 frame_length;
     u16 ip_checksum;
     if (!hostname || hostname[0] == '\0' || !result ||
         dhcp_state != 3u || mac == (const u8 *)0)
