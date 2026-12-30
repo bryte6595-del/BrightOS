@@ -60,21 +60,43 @@ Development CI boots the ELF kernel directly with QEMU and does not package an I
 - [ ] Add theme loading only after the graphics and windowing APIs stabilize.
 
 ### 6. Networking and applications
-- [ ] Add network-device discovery and an Ethernet driver.
-- [ ] Add ARP, IPv4, ICMP, UDP, TCP, DNS, and DHCP with protocol tests.
-- [ ] Add socket APIs and userspace network tools.
-- [ ] Move BRX execution out of the kernel and define a safe application ABI.
-- [ ] Add package installation, dependency metadata, signatures, and rollback.
+- [x] Add PCI network discovery and polling RTL8139/e1000 Ethernet drivers.
+- [x] Add bounded DHCP, ARP, IPv4 validation, ICMP echo replies, and DNS A-record lookup over UDP.
+- [ ] Add a general UDP/TCP socket API and protocol regression tests.
+- [ ] Add a bounded network download client and userspace network tools.
+- [ ] Move BRX execution out of the kernel and define a stable application ABI.
 - [ ] Add core applications after process, filesystem, graphics, and network APIs stabilize.
 
-### 7. Installation, security, and release
+### 7. Update system and release delivery
+- [x] Generate a release manifest for ISO contents with file paths, sizes, and SHA-256 hashes.
+- [x] Verify the release manifest as part of ISO creation and run its host-side self-test in CI.
+- [ ] Sign release metadata and packages; implement public-key verification and anti-rollback checks.
+- [ ] Define a persistent installed-system layout separate from read-only installation media.
+- [ ] Add safe update staging, path validation, disk-space checks, and interruption tests.
+- [ ] Add an install journal or versioned application slots with recoverable activation.
+- [ ] Install and roll back an application package before attempting kernel updates.
+- [ ] Add versioned kernel slots, boot-entry switching, first-boot health checks, and automatic fallback.
+- [ ] Add update status and restart/recovery controls to Settings.
+- [ ] Keep the bootable ISO as the fresh-install and recovery image; do not require it for routine app updates.
+
+### 8. Installation, security, and compatibility
 - [ ] Create a non-destructive live environment and installer.
 - [ ] Require explicit target-disk selection and show destructive operations before execution.
 - [ ] Add user accounts, permissions, authentication, and secure defaults.
-- [ ] Add reproducible builds, release checksums, signed artifacts, and upgrade tests.
-- [ ] Test on the target Dell Latitude E6510 and additional BIOS/UEFI machines.
+- [ ] Add reproducible builds, signed artifacts, and release verification.
+- [ ] Validate Legacy BIOS and UEFI boot paths on QEMU, then test physical systems across vendors.
 - [ ] Publish a feature matrix that distinguishes implemented, QEMU-tested, and hardware-tested features.
 
 ## Release rule
 
 Do not label BrightOS a daily-use desktop OS until the general executable loader, stable userspace ABI, reliable filesystem, input stack, graphical desktop, networking, installer, and security model are implemented and tested. Keep the current bootable developer ISO separate from any installer image.
+
+
+## Update-first development direction
+
+BrightOS is being developed toward an installed system that receives verified
+updates in place. The release ISO remains for fresh installation and recovery.
+The update design, security requirements, and current implementation boundary
+are documented in [UPDATE_SYSTEM.md](UPDATE_SYSTEM.md). A release manifest is
+now the first implementation step; it is an integrity inventory, not yet a
+signed update feed or an updater.
