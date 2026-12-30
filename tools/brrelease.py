@@ -69,15 +69,34 @@ def create_manifest(root: pathlib.Path, version: str, architecture: str) -> dict
     }
 
 
+def reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
     root = root.resolve(strict=True)
+    manifest_path = manifest_path.resolve(strict=True)
+    if not manifest_path.is_file() or not manifest_path.is_relative_to(root):
+        raise ValueError("release manifest must be a regular file inside the release root")
     try:
-        document = json.loads(manifest_path.read_text(encoding="utf-8"))
+        document = json.loads(
+            manifest_path.read_text(encoding="utf-8"),
+            object_pairs_hook=reject_duplicate_keys,
+        )
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read release manifest: {exc}") from exc
     if not isinstance(document, dict):
         raise ValueError("release manifest must be a JSON object")
-    if document.get("format") != "BRIGHTOS-RELEASE" or document.get("format_version") != 1:
+    if set(document) != {"format", "format_version", "version", "architecture", "files"}:
+        raise ValueError("release manifest has missing or unknown top-level fields")
+    if (document.get("format") != "BRIGHTOS-RELEASE" or
+            type(document.get("format_version")) is not int or
+            document.get("format_version") != 1):
         raise ValueError("unsupported release manifest format")
     version = document.get("version")
     architecture = document.get("architecture")
@@ -91,8 +110,8 @@ def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
 
     seen = set()
     for entry in entries:
-        if not isinstance(entry, dict):
-            raise ValueError("invalid release file record")
+        if not isinstance(entry, dict) or set(entry) != {"path", "size", "sha256"}:
+            raise ValueError("release file record has missing or unknown fields")
         relative = safe_relative(entry.get("path")).as_posix()
         if relative == manifest_path.resolve().relative_to(root).as_posix():
             raise ValueError("release manifest must not list itself")
@@ -117,6 +136,17 @@ def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
             raise ValueError(f"invalid SHA-256 for {relative}")
         if sha256_file(target) != digest:
             raise ValueError(f"SHA-256 mismatch for {relative}")
+
+    actual = set()
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ValueError(f"release tree contains a symbolic link: {path}")
+        if path.is_file() and path.resolve() != manifest_path:
+            actual.add(path.relative_to(root).as_posix())
+    if actual != seen:
+        missing = sorted(actual - seen)
+        extra = sorted(seen - actual)
+        raise ValueError(f"release inventory mismatch (unlisted={missing}, missing={extra})")
     return document
 
 
@@ -186,6 +216,44 @@ def self_test() -> None:
             pass
         else:
             raise AssertionError("modified signed manifest was accepted")
+        manifest_path.write_bytes(original_manifest)
+
+        original_manifest = manifest_path.read_bytes()
+        private_key.unlink()
+        public_key.unlink()
+        signature_path.unlink()
+        incomplete = dict(document)
+        incomplete["files"] = document["files"][:1]
+        manifest_path.write_text(json.dumps(incomplete), encoding="utf-8")
+        try:
+            verify_manifest(root, manifest_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("release with an unlisted payload file was accepted")
+        manifest_path.write_bytes(original_manifest)
+
+        invalid_version_type = dict(document)
+        invalid_version_type["format_version"] = True
+        manifest_path.write_text(json.dumps(invalid_version_type), encoding="utf-8")
+        try:
+            verify_manifest(root, manifest_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("boolean manifest format version was accepted")
+        manifest_path.write_bytes(original_manifest)
+
+        manifest_path.write_text(
+            '{"format":"BRIGHTOS-RELEASE","format":"BRIGHTOS-RELEASE"}',
+            encoding="utf-8",
+        )
+        try:
+            verify_manifest(root, manifest_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("manifest with duplicate JSON keys was accepted")
         manifest_path.write_bytes(original_manifest)
 
         (root / "apps" / "files.elf").write_bytes(b"changed")
