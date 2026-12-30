@@ -23,9 +23,16 @@ or an installer exists today.
 - The ISO build now includes `release.json`, a SHA-256 inventory of the staged
   release files. The host tool can create and verify this inventory.
 
-The release manifest detects missing or modified files. It is **not signed**,
-so it does not prove who published a release and must not be trusted as an
-update authorization mechanism.
+The release manifest detects missing or modified files. The host-side tool now
+supports detached Ed25519 signatures using OpenSSL: a release operator can
+sign the exact manifest bytes with a private key, and a verifier can check the
+signature using the corresponding public key. The self-test creates a temporary
+key pair and confirms that a changed manifest is rejected.
+
+This is not yet enabled as an automatic CI release-signing step, and the BrightOS
+kernel does not yet contain an Ed25519 verifier or a trusted public key. Never
+put a production private signing key in the repository. The host-side signature
+commands are a development and release-tooling step, not an in-OS updater.
 
 ## Update design
 
@@ -84,8 +91,10 @@ versioned slots with a recoverable activation record.
 1. **Release inventory (started):** generate a deterministic release manifest
    containing version, architecture, paths, sizes, and SHA-256 digests; verify
    it during the ISO build and CI.
-2. **Trust:** define the signed release format, key rotation/revocation policy,
-   signature verification, and anti-rollback rules.
+2. **Trust (partly started):** host tooling can sign and verify exact release
+   manifest bytes with Ed25519; next define production key storage, trusted-key
+   provisioning, key rotation/revocation, in-OS signature verification, and
+   anti-rollback rules.
 3. **Storage safety:** provide a persistent writable system layout, safe
    staging, an install journal or versioned slots, and power-loss tests.
 4. **Network transport:** add general TCP sockets and a bounded download client;
@@ -110,5 +119,7 @@ versioned slots with a recoverable activation record.
 
 ## Current status
 
-Only stage 1's host-side release inventory is being introduced. The kernel does
-not yet download, authenticate, stage, install, activate, or roll back updates.
+The host-side release inventory and Ed25519 signing/verification commands are
+implemented and covered by a self-test. Production key provisioning, automatic
+release signing, in-OS signature verification, downloading, staging, installing,
+activation, and rollback are not implemented.
