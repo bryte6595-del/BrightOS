@@ -453,6 +453,9 @@ static void icmp_process(const u8 *frame, u32 length)
     }
 }
 
+static int dns_encode_name(const char *hostname, u8 *output,
+                            u32 capacity, u32 *encoded_length);
+
 int net_self_test(void)
 {
     u8 arp[42] = {0};
@@ -524,6 +527,24 @@ int net_self_test(void)
         ip_reply[26] != local_ip[0] || ip_reply[30] != peer_ip[0] ||
         checksum(ip_reply + 34u, 8u) != 0u ||
         checksum(ip_reply + 14u, 20u) != 0u) return 0;
+
+    {
+        u8 encoded[256];
+        u32 encoded_length = 0u;
+        if (!dns_encode_name("BrightOS.example.", encoded,
+                             sizeof(encoded), &encoded_length) ||
+            encoded_length != 17u || encoded[0] != 7u ||
+            encoded[1] != 'b' || encoded[8] != 7u ||
+            encoded[9] != 'e' || encoded[16] != 0u) return 0;
+        if (dns_encode_name("bad..name", encoded, sizeof(encoded),
+                            &encoded_length) ||
+            dns_encode_name("-bad.example", encoded, sizeof(encoded),
+                            &encoded_length) ||
+            dns_encode_name("bad-.example", encoded, sizeof(encoded),
+                            &encoded_length) ||
+            dns_encode_name("bad name.example", encoded, sizeof(encoded),
+                            &encoded_length)) return 0;
+    }
 
     /* Fragmented echo requests must not be answered. */
     write_be16(ip + 20u, 0x2000u);
@@ -711,6 +732,52 @@ static int dns_skip_name(const u8 *packet, u32 length, u32 *offset)
     return 0;
 }
 
+static int dns_encode_name(const char *hostname, u8 *output,
+                            u32 capacity, u32 *encoded_length)
+{
+    u32 input = 0u;
+    u32 output_pos = 0u;
+    u32 total_name_length = 0u;
+    if (hostname == (const char *)0 || output == (u8 *)0 ||
+        encoded_length == (u32 *)0 || capacity < 2u) return 0;
+    if (hostname[0] == '\0') return 0;
+
+    while (hostname[input] != '\0') {
+        u32 label_start = input;
+        u32 label_length;
+        u32 i;
+        while (hostname[input] != '\0' && hostname[input] != '.') {
+            unsigned char ch = (unsigned char)hostname[input];
+            if (!((ch >= 'A' && ch <= 'Z') ||
+                  (ch >= 'a' && ch <= 'z') ||
+                  (ch >= '0' && ch <= '9') || ch == '-')) return 0;
+            ++input;
+        }
+        label_length = input - label_start;
+        if (label_length == 0u || label_length > 63u ||
+            hostname[label_start] == '-' || hostname[input - 1u] == '-') return 0;
+        if (total_name_length + label_length + 1u > 255u ||
+            output_pos + label_length + 2u > capacity) return 0;
+        output[output_pos++] = (u8)label_length;
+        for (i = 0u; i < label_length; ++i) {
+            unsigned char ch = (unsigned char)hostname[label_start + i];
+            if (ch >= 'A' && ch <= 'Z') ch = (unsigned char)(ch - 'A' + 'a');
+            output[output_pos++] = (u8)ch;
+        }
+        total_name_length += label_length + 1u;
+        if (hostname[input] == '.') {
+            ++input;
+            if (hostname[input] == '\0') break;
+            if (hostname[input] == '.') return 0;
+        }
+    }
+    if (output_pos + 1u > capacity || total_name_length + 1u > 255u)
+        return 0;
+    output[output_pos++] = 0u;
+    *encoded_length = output_pos;
+    return 1;
+}
+
 static void dns_process(const u8 *frame, u32 length)
 {
     const u8 *ip;
@@ -725,6 +792,7 @@ static void dns_process(const u8 *frame, u32 length)
     ip_total = read_be16(ip + 2u);
     if ((ip[0] >> 4) != 4u || ip[9] != 17u ||
         ip_header < 20u || ip_header > 60u ||
+        (read_be16(ip + 6u) & 0x3FFFu) != 0u ||
         ip_total < ip_header + 20u || ip_total > length - 14u ||
         !ipv4_equal(ip + 12u, dns_address) ||
         !ipv4_equal(ip + 16u, ipv4_address)) return;
@@ -735,11 +803,12 @@ static void dns_process(const u8 *frame, u32 length)
     dns = udp + 8u;
     dns_length = udp_length - 8u;
     if (read_be16(dns) != dns_transaction_id ||
-        (read_be16(dns + 2u) & 0x8000u) == 0u ||
+        (read_be16(dns + 2u) & 0xF800u) != 0x8000u ||
+        (read_be16(dns + 2u) & 0x0200u) != 0u ||
         (read_be16(dns + 2u) & 0x000Fu) != 0u) return;
     questions = read_be16(dns + 4u);
     answers = read_be16(dns + 6u);
-    if (questions > 8u || answers > 64u) return;
+    if (questions != 1u || answers > 64u) return;
     offset = 12u;
     for (i = 0u; i < questions; ++i) {
         if (!dns_skip_name(dns, dns_length, &offset) ||
@@ -826,6 +895,7 @@ int net_dns_resolve(const char *hostname, unsigned char result[4])
     u8 *dns = udp + 8u;
     const u8 *mac = active_mac();
     u32 position = 12u;
+    u32 encoded_name_length = 0u;
     u32 i;
     u32 start_ticks;
     u32 ip_total;
@@ -846,31 +916,12 @@ int net_dns_resolve(const char *hostname, unsigned char result[4])
         if (!gateway_mac_valid) return 0;
     }
 
-    /* Encode a bounded DNS A/IN question. */
-    for (i = 0u; i < 300u; ++i) frame[i] = 0u;
-    {
-        u32 name_pos = 0u;
-        while (hostname[name_pos] != '\0') {
-            u32 label_start = name_pos;
-            u32 label_length;
-            while (hostname[name_pos] != '\0' && hostname[name_pos] != '.')
-                ++name_pos;
-            label_length = name_pos - label_start;
-            if (label_length == 0u || label_length > 63u ||
-                position + label_length + 6u > 300u) return 0;
-            dns[position++] = (u8)label_length;
-            while (label_start < name_pos) {
-                char ch = hostname[label_start++];
-                if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-                dns[position++] = (u8)ch;
-            }
-            if (hostname[name_pos] == '.') {
-                ++name_pos;
-                if (hostname[name_pos] == '\0') break;
-            }
-        }
-    }
-    dns[position++] = 0u;
+    /* Encode a valid bounded DNS hostname before touching packet fields. */
+    for (i = 0u; i < sizeof(frame); ++i) frame[i] = 0u;
+    if (!dns_encode_name(hostname, dns + position,
+                         sizeof(frame) - (u32)(dns + position - frame),
+                         &encoded_name_length)) return 0;
+    position += encoded_name_length;
     write_be16(dns, (u16)(++dns_transaction_id));
     write_be16(dns + 2u, 0x0100u);
     write_be16(dns + 4u, 1u);
