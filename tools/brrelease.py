@@ -216,28 +216,29 @@ def self_test() -> None:
             raise AssertionError("modified signed manifest was accepted")
         manifest_path.write_bytes(original_manifest)
 
+        original_manifest = manifest_path.read_bytes()
         incomplete = dict(document)
         incomplete["files"] = document["files"][:1]
-        incomplete_path = root / "incomplete.json"
-        incomplete_path.write_text(json.dumps(incomplete), encoding="utf-8")
+        manifest_path.write_text(json.dumps(incomplete), encoding="utf-8")
         try:
-            verify_manifest(root, incomplete_path)
+            verify_manifest(root, manifest_path)
         except ValueError:
             pass
         else:
             raise AssertionError("release with an unlisted payload file was accepted")
+        manifest_path.write_bytes(original_manifest)
 
-        duplicate_path = root / "duplicate.json"
-        duplicate_path.write_text(
+        manifest_path.write_text(
             '{"format":"BRIGHTOS-RELEASE","format":"BRIGHTOS-RELEASE"}',
             encoding="utf-8",
         )
         try:
-            verify_manifest(root, duplicate_path)
+            verify_manifest(root, manifest_path)
         except ValueError:
             pass
         else:
             raise AssertionError("manifest with duplicate JSON keys was accepted")
+        manifest_path.write_bytes(original_manifest)
 
         (root / "apps" / "files.elf").write_bytes(b"changed")
         try:
