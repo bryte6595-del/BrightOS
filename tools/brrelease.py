@@ -11,6 +11,7 @@ import hashlib
 import json
 import pathlib
 import re
+import subprocess
 import tempfile
 
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
@@ -119,6 +120,39 @@ def verify_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> dict:
     return document
 
 
+
+def openssl(*arguments: str) -> None:
+    try:
+        result = subprocess.run(
+            ["openssl", *arguments],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("OpenSSL is required for Ed25519 release signatures") from exc
+    if result.returncode != 0:
+        detail = result.stderr.strip() or "OpenSSL command failed"
+        raise ValueError(detail)
+
+
+def sign_manifest(manifest_path: pathlib.Path, private_key: pathlib.Path,
+                  signature_path: pathlib.Path) -> None:
+    if not manifest_path.is_file() or not private_key.is_file():
+        raise ValueError("manifest and private key must exist")
+    openssl("pkeyutl", "-sign", "-inkey", str(private_key),
+            "-rawin", "-in", str(manifest_path), "-out", str(signature_path))
+
+
+def verify_signature(manifest_path: pathlib.Path, public_key: pathlib.Path,
+                     signature_path: pathlib.Path) -> None:
+    if not manifest_path.is_file() or not public_key.is_file() or not signature_path.is_file():
+        raise ValueError("manifest, public key, and signature must exist")
+    openssl("pkeyutl", "-verify", "-pubin", "-inkey", str(public_key),
+            "-rawin", "-in", str(manifest_path), "-sigfile", str(signature_path))
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="brightos-release-") as temporary:
         root = pathlib.Path(temporary)
@@ -135,6 +169,25 @@ def self_test() -> None:
         verified = verify_manifest(root, manifest_path)
         assert verified["version"] == "0.1.0"
         assert len(verified["files"]) == 2
+
+        private_key = root / "test-ed25519-private.pem"
+        public_key = root / "test-ed25519-public.pem"
+        signature_path = root / "release.sig"
+        openssl("genpkey", "-algorithm", "Ed25519", "-out", str(private_key))
+        openssl("pkey", "-in", str(private_key), "-pubout", "-out", str(public_key))
+        sign_manifest(manifest_path, private_key, signature_path)
+        verify_signature(manifest_path, public_key, signature_path)
+
+        original_manifest = manifest_path.read_bytes()
+        manifest_path.write_bytes(original_manifest + b" ")
+        try:
+            verify_signature(manifest_path, public_key, signature_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("modified signed manifest was accepted")
+        manifest_path.write_bytes(original_manifest)
+
         (root / "apps" / "files.elf").write_bytes(b"changed")
         try:
             verify_manifest(root, manifest_path)
@@ -155,6 +208,14 @@ def main() -> int:
     verify = commands.add_parser("verify")
     verify.add_argument("root", type=pathlib.Path)
     verify.add_argument("manifest", type=pathlib.Path)
+    sign = commands.add_parser("sign")
+    sign.add_argument("manifest", type=pathlib.Path)
+    sign.add_argument("private_key", type=pathlib.Path)
+    sign.add_argument("signature", type=pathlib.Path)
+    check_signature = commands.add_parser("verify-signature")
+    check_signature.add_argument("manifest", type=pathlib.Path)
+    check_signature.add_argument("public_key", type=pathlib.Path)
+    check_signature.add_argument("signature", type=pathlib.Path)
     commands.add_parser("selftest")
     args = parser.parse_args()
     try:
@@ -168,6 +229,12 @@ def main() -> int:
         elif args.command == "verify":
             document = verify_manifest(args.root, args.manifest)
             print(f"BRIGHTOS-RELEASE OK: {document['version']} ({document['architecture']})")
+        elif args.command == "sign":
+            sign_manifest(args.manifest, args.private_key, args.signature)
+            print(f"Created Ed25519 release signature: {args.signature}")
+        elif args.command == "verify-signature":
+            verify_signature(args.manifest, args.public_key, args.signature)
+            print("BRIGHTOS-RELEASE Ed25519 signature OK.")
         else:
             self_test()
             print("BrightOS release manifest self-test passed.")
