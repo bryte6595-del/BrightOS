@@ -13,7 +13,7 @@ import pathlib
 import re
 import tempfile
 
-VERSION_RE = re.compile(r"^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
 ARCHITECTURES = {"i386"}
 
 
@@ -26,7 +26,7 @@ def sha256_file(path: pathlib.Path) -> str:
 
 
 def safe_relative(value: str) -> pathlib.PurePosixPath:
-    if not isinstance(value, str) or not value or "\\\\" in value:
+    if not isinstance(value, str) or not value or "\\" in value:
         raise ValueError("manifest paths must be non-empty POSIX relative paths")
     result = pathlib.PurePosixPath(value)
     if (result.is_absolute() or not result.parts or
@@ -49,6 +49,8 @@ def create_manifest(root: pathlib.Path, version: str, architecture: str) -> dict
         if not path.is_file():
             continue
         relative = path.relative_to(root).as_posix()
+        if relative == "release.json":
+            continue
         safe_relative(relative)
         files.append({
             "path": relative,
@@ -122,7 +124,7 @@ def self_test() -> None:
         manifest_path = root / "release.json"
         document = create_manifest(root, "0.1.0", "i386")
         manifest_path.write_text(
-            json.dumps(document, sort_keys=True, separators=(",", ":")) + "\\n",
+            json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         verified = verify_manifest(root, manifest_path)
@@ -154,7 +156,7 @@ def main() -> int:
         if args.command == "create":
             document = create_manifest(args.root, args.version, args.architecture)
             args.output.write_text(
-                json.dumps(document, sort_keys=True, separators=(",", ":")) + "\\n",
+                json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n",
                 encoding="utf-8",
             )
             print(f"Created release manifest: {args.output}")
@@ -165,7 +167,7 @@ def main() -> int:
             self_test()
             print("BrightOS release manifest self-test passed.")
     except (OSError, ValueError, AssertionError) as exc:
-        parser.exit(1, f"ERROR: {exc}\\n")
+        parser.exit(1, f"ERROR: {exc}\n")
     return 0
 
 
