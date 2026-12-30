@@ -69,7 +69,7 @@ Development CI boots the ELF kernel directly with QEMU and does not package an I
 ### 7. Update system and release delivery
 - [x] Generate a release manifest for ISO contents with file paths, sizes, and SHA-256 hashes.
 - [x] Verify the release manifest as part of ISO creation and run its host-side self-test in CI.
-- [ ] Sign release metadata and packages; implement public-key verification and anti-rollback checks.
+- [x] Add host-side Ed25519 signing and signature-verification commands for release manifests, with tamper-detection tests.\n- [ ] Provision trusted public keys, define key rotation/revocation, implement in-OS signature verification, and enforce anti-rollback checks.
 - [ ] Define a persistent installed-system layout separate from read-only installation media.
 - [ ] Add safe update staging, path validation, disk-space checks, and interruption tests.
 - [ ] Add an install journal or versioned application slots with recoverable activation.
